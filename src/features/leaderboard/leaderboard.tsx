@@ -1,0 +1,208 @@
+"use client";
+
+import { motion } from "motion/react";
+import type { TournamentView } from "@/client/hooks/use-tournament-view";
+import type { StandingRow, Team, TiebreakReason } from "@/domain";
+import { cn } from "@/ui/cn";
+import { Triangle } from "@/ui/icons";
+import { NumberRoll } from "@/ui/number-roll";
+import { Tooltip } from "@/ui/tooltip";
+import { TeamLabel } from "../teams/team-label";
+
+const reasonText: Record<TiebreakReason, string> = {
+  head_to_head: "head-to-head",
+  goal_difference: "goal difference",
+  goals_for: "goals scored",
+};
+
+type Variant = "default" | "screen";
+
+const columns: Record<Variant, string> = {
+  default:
+    "grid-cols-[3.25rem_minmax(0,1fr)_1.75rem_1.75rem_2.5rem] md:grid-cols-[3.75rem_minmax(0,1fr)_2rem_2rem_2rem_2.75rem_2.75rem_5rem]",
+  screen: "grid-cols-[4.75rem_minmax(0,1fr)_2.25rem_2.25rem_2.25rem_3rem_3rem_5.5rem]",
+};
+
+/**
+ * Leaderboard. Rows are keyed by team and use layout animation, so when a
+ * result changes the order, teams visibly slide to their new rank (FLIP).
+ */
+export function Leaderboard({
+  view,
+  variant = "default",
+  onTeamClick,
+}: {
+  view: TournamentView;
+  variant?: Variant;
+  onTeamClick?: (team: Team) => void;
+}) {
+  const { standings, movement, progress, teamsById, next } = view;
+  const nobodyPlayed = progress.played === 0;
+  const full = variant === "screen";
+  const hideOnMobile = full ? "" : "max-md:hidden";
+
+  return (
+    <div role="table" aria-label="Leaderboard" className={cn(full ? "t-large" : "t-regular md:t-medium")}>
+      <div role="rowgroup">
+        <div role="row" className={cn("grid items-end gap-x-2 pb-3 t-small text-muted", columns[variant])}>
+          <span role="columnheader">#</span>
+          <span role="columnheader">Team</span>
+          <Abbr label="P" title="Played" className={hideOnMobile} />
+          <Abbr label="W" title="Won" />
+          <Abbr label="L" title="Lost" />
+          <Abbr label="GD" title="Goal difference" className={hideOnMobile} />
+          <Abbr label="Pts" title="Points — 3 per win" />
+          <span role="columnheader" className={cn("text-right", hideOnMobile)}>
+            Form
+          </span>
+        </div>
+      </div>
+      <div role="rowgroup">
+        {standings.map((row, index) => (
+          <motion.div
+            key={row.team.id}
+            layout="position"
+            transition={{ layout: { duration: 0.7, ease: [0.22, 1, 0.36, 1] } }}
+            role="row"
+            className={cn(
+              "hairline hairline-soft grid items-center gap-x-2",
+              full ? "py-[0.55rem]" : "py-3",
+              columns[variant],
+              onTeamClick && "group cursor-pointer",
+            )}
+            style={{ ["--i" as string]: index }}
+            onClick={onTeamClick ? () => onTeamClick(row.team) : undefined}
+          >
+            <span role="cell" className="flex items-center gap-1">
+              <Rank row={row} nobodyPlayed={nobodyPlayed} teamsById={teamsById} />
+              <Movement delta={movement.get(row.team.id)} />
+            </span>
+            <span role="cell" className="min-w-0">
+              {onTeamClick ? (
+                <button
+                  type="button"
+                  className="block w-full min-w-0 text-left"
+                  aria-label={`${row.team.name} — team details`}
+                >
+                  <TeamLabel team={row.team} size={full ? "md" : "sm"} nameClassName="hover-line w-fit max-w-full" />
+                </button>
+              ) : (
+                <TeamLabel team={row.team} size={full ? "md" : "sm"} />
+              )}
+            </span>
+            <Num className={hideOnMobile}>{row.played}</Num>
+            <Num>{row.won}</Num>
+            <Num>{row.lost}</Num>
+            <Num className={hideOnMobile}>{row.goalDifference > 0 ? `+${row.goalDifference}` : row.goalDifference}</Num>
+            <span role="cell" className={cn("text-right tabular", full ? "t-xl" : "t-large")}>
+              <NumberRoll value={row.points} />
+            </span>
+            <span role="cell" className={cn("flex justify-end", hideOnMobile)}>
+              <Form form={row.form} />
+            </span>
+          </motion.div>
+        ))}
+      </div>
+      {nobodyPlayed ? (
+        <p className="hairline hairline-soft pt-4 t-small text-muted">
+          No matches played yet.
+          {next
+            ? ` First up: ${teamsById.get(next.homeTeamId)?.name} vs ${teamsById.get(next.awayTeamId)?.name}.`
+            : null}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function Rank({
+  row,
+  nobodyPlayed,
+  teamsById,
+}: {
+  row: StandingRow;
+  nobodyPlayed: boolean;
+  teamsById: Map<string, Team>;
+}) {
+  if (nobodyPlayed) return <span className="text-muted">—</span>;
+  const label = `${row.sharedRank ? "=" : ""}${row.rank}`;
+  const badge = (
+    <span
+      className={cn(
+        "inline-flex h-[1.6em] min-w-[1.6em] items-center justify-center rounded-xs px-1 tabular",
+        row.rank === 1 && "bg-signal-green text-black",
+      )}
+    >
+      {label}
+    </span>
+  );
+  if (row.tiebreak) {
+    return (
+      <Tooltip
+        content={`Level on points with ${teamsById.get(row.tiebreak.over)?.name} — ahead on ${reasonText[row.tiebreak.reason]}.`}
+      >
+        <span className="cursor-help underline decoration-dotted underline-offset-4">{badge}</span>
+      </Tooltip>
+    );
+  }
+  if (row.sharedRank) {
+    return (
+      <Tooltip content="Level on points, head-to-head, goal difference and goals scored.">
+        <span className="cursor-help">{badge}</span>
+      </Tooltip>
+    );
+  }
+  return badge;
+}
+
+function Movement({ delta }: { delta?: number }) {
+  if (!delta) return null;
+  const up = delta > 0;
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-0.5 rounded-full px-1 text-[0.65em] leading-[1.5] tabular animate-blur-fade-in",
+        up ? "bg-signal-green text-black" : "bg-surface-2 text-muted",
+      )}
+      title={`${up ? "Up" : "Down"} ${Math.abs(delta)} since the last result`}
+    >
+      <Triangle direction={up ? "up" : "down"} />
+      {Math.abs(delta)}
+    </span>
+  );
+}
+
+function Form({ form }: { form: StandingRow["form"] }) {
+  if (form.length === 0) return <span className="text-muted">—</span>;
+  return (
+    <span className="flex gap-1" aria-label={`Last ${form.length}: ${form.map((f) => (f === "win" ? "W" : "L")).join(" ")}`}>
+      {form.map((outcome, i) => (
+        <span
+          key={i}
+          className={cn(
+            "inline-block size-[0.6em] rounded-[1px]",
+            outcome === "win" ? "bg-fg" : "border border-fg/35",
+          )}
+        />
+      ))}
+    </span>
+  );
+}
+
+function Num({ children, className }: { children: React.ReactNode; className?: string }) {
+  return (
+    <span role="cell" className={cn("text-right tabular", className)}>
+      {children}
+    </span>
+  );
+}
+
+function Abbr({ label, title, className }: { label: string; title: string; className?: string }) {
+  return (
+    <span role="columnheader" className={cn("text-right", className)}>
+      <abbr title={title} className="no-underline">
+        {label}
+      </abbr>
+    </span>
+  );
+}

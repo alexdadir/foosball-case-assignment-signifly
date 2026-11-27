@@ -1,69 +1,135 @@
-import Image from "next/image";
+import Link from "next/link";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import type { TournamentSummary } from "@/domain";
+import { SiteFooter } from "@/features/chrome/site-footer";
+import { SiteHeader } from "@/features/chrome/site-header";
+import { container } from "@/server/container";
+import { ButtonLink } from "@/ui/button";
+import { ArrowUpRight } from "@/ui/icons";
+import { Monogram } from "@/ui/monogram";
 
-export default function Home() {
+export default function HomePage() {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
+    <>
+      <SiteHeader />
+      <main>
+        <section className="container-site grid-site pt-16 pb-20 md:pt-28 md:pb-32">
+          <p className="kicker col-span-12 mb-4 md:col-span-3 md:mb-0 md:pt-3">Office foosball league</p>
+          <div className="col-span-12 md:col-span-9">
+            <h1 className="t-h1 max-w-[14ch]">Settle it on the table.</h1>
+            <p className="t-large mt-8 max-w-[34ch] text-muted">
+              Live scores for every match, pushed to every screen. No lost score sheets, no disputed
+              results — every change is on the record.
+            </p>
+            <div className="mt-10 flex flex-wrap gap-3">
+              <ButtonLink href="/t/new" size="lg">
+                Start a tournament
+              </ButtonLink>
+              <ButtonLink href="/t/autumn-cup-2026" size="lg" variant="outline">
+                See a live one
+              </ButtonLink>
+            </div>
+          </div>
+        </section>
+
+        <section className="container-site" aria-labelledby="tournaments-heading">
+          <div className="grid-site mb-6">
+            <h2 id="tournaments-heading" className="kicker col-span-12">
+              Tournaments
+            </h2>
+          </div>
+          <Suspense fallback={<ListSkeleton />}>
+            <TournamentList />
+          </Suspense>
+        </section>
       </main>
-    </div>
+      <SiteFooter />
+    </>
+  );
+}
+
+async function TournamentList() {
+  await connection();
+  const summaries = await container().service.listSummaries();
+  if (summaries.length === 0) {
+    return (
+      <div className="hairline py-16 text-center">
+        <p className="t-xl">No tournaments yet.</p>
+        <p className="mt-2 text-muted">Create the first one and invite the office.</p>
+      </div>
+    );
+  }
+  return (
+    <ul>
+      {summaries.map((summary, i) => (
+        <TournamentRow key={summary.slug} summary={summary} index={i} />
+      ))}
+    </ul>
+  );
+}
+
+function TournamentRow({ summary, index }: { summary: TournamentSummary; index: number }) {
+  const live = summary.status === "active";
+  const pct = summary.total ? Math.round((summary.played / summary.total) * 100) : 0;
+  return (
+    <li className="hairline" style={{ ["--i" as string]: index }}>
+      <Link
+        href={`/t/${summary.slug}`}
+        className="group grid-site items-center py-6 transition-opacity md:py-8"
+      >
+        <div className="col-span-12 flex items-center gap-3 t-small md:col-span-2">
+          {live ? (
+            <span className="inline-flex items-center gap-2">
+              <span className="size-2 rounded-full bg-dot-green" /> Live
+            </span>
+          ) : (
+            <span className="text-muted">Finished</span>
+          )}
+        </div>
+        <h3 className="col-span-12 t-h3 md:col-span-5">
+          <span className="hover-line">{summary.name}</span>
+        </h3>
+        <div className="col-span-6 mt-3 md:col-span-2 md:mt-0">
+          <p className="t-small text-muted">
+            {summary.played}/{summary.total} played · {summary.teamCount} teams
+          </p>
+          <div className="mt-2 h-px w-full bg-line/15" aria-hidden="true">
+            <div className="h-px bg-fg" style={{ width: `${pct}%` }} />
+          </div>
+        </div>
+        <div className="col-span-5 mt-3 flex items-center gap-3 md:col-span-2 md:mt-0">
+          {summary.leader ? (
+            <>
+              <Monogram team={summary.leader} size="sm" />
+              <span className="min-w-0">
+                <span className="block t-small text-muted">{live ? "In the lead" : "Champions"}</span>
+                <span className="block truncate t-regular">{summary.leader.name}</span>
+              </span>
+            </>
+          ) : (
+            <span className="t-small text-muted">No results yet</span>
+          )}
+        </div>
+        <div className="col-span-1 mt-3 flex justify-end md:mt-0">
+          <ArrowUpRight
+            size={22}
+            className="transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+          />
+        </div>
+      </Link>
+    </li>
+  );
+}
+
+function ListSkeleton() {
+  return (
+    <ul aria-hidden="true">
+      {[0, 1, 2].map((i) => (
+        <li key={i} className="hairline hairline-soft py-8">
+          <div className="h-8 w-1/3 animate-pulse rounded-xs bg-surface" />
+        </li>
+      ))}
+    </ul>
   );
 }

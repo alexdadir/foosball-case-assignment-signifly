@@ -1,26 +1,460 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/*
+ * Design tokens reverse-engineered from signifly.com's production CSS.
+ * See docs/STRATEGY.md §7 for the extraction notes.
+ */
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@theme {
+  /* Typography — one weight only, hierarchy by size + colour. */
+  --font-sans: var(--font-brand), "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-weight-normal: 400;
+  --tracking-tight: -0.025em;
+  --tracking-tighter: -0.05em;
+
+  /* Signifly palette */
+  --color-black: #000;
+  --color-white: #fff;
+  --color-pink: #ffdef2;
+  --color-dark-1: #1e1f21;
+  --color-dark-2: #34363a;
+  --color-dark-3: #454950;
+  --color-dark-4: #838383;
+  --color-grey-2: #f2f3f4;
+  --color-grey-3: #eaecf0;
+  --color-grey-4: #696e76;
+  --color-signal-green: #98fe00;
+  --color-dot-green: #5eff00;
+  --color-dot-yellow: #fc0;
+  --color-red: #fb2c36;
+
+  /* Layout */
+  --container-site: 90rem;
+  --radius-xs: 0.125rem;
+
+  /* Breakpoints (Signifly uses 48 / 62 / 75 / 87.5rem) */
+  --breakpoint-md: 48rem;
+  --breakpoint-lg: 62rem;
+  --breakpoint-xl: 75rem;
+  --breakpoint-2xl: 87.5rem;
+
+  /* Motion — easings lifted from signifly.com */
+  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1); /* sheets / dialogs */
+  --ease-spring: cubic-bezier(0.27, 1.17, 0.91, 0.98); /* reveals */
+  --ease-line: cubic-bezier(0.27, 0.53, 0.29, 0.69); /* hairline draw-in */
+
+  --animate-halo-pulse: halo-pulse 2.4s ease-in-out infinite;
+  --animate-soft-pulse: soft-pulse 2.4s ease-in-out infinite;
+  --animate-flash: flash 1.6s ease-in-out 2;
+  --animate-blur-fade-in: blur-fade-in 0.5s var(--ease-out-expo) both;
+  --animate-float-a: float-a 4s ease-in-out infinite;
+  --animate-float-b: float-b 4s ease-in-out infinite;
+
+  @keyframes halo-pulse {
+    0%,
+    100% {
+      opacity: 1;
+      scale: 1;
+    }
+    50% {
+      opacity: 0;
+      scale: 1.6;
+    }
+  }
+  @keyframes soft-pulse {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.2;
+    }
+  }
+  @keyframes flash {
+    0%,
+    100% {
+      opacity: 0;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+  @keyframes blur-fade-in {
+    0% {
+      opacity: 0;
+      transform: translateY(-10px);
+      filter: blur(4px);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0);
+      filter: blur(0);
+    }
+  }
+  @keyframes float-a {
+    0%,
+    100% {
+      translate: 0;
+      rotate: none;
+    }
+    25% {
+      translate: -1.43rem -1.191rem;
+    }
+    50% {
+      translate: 0.477rem 0.715rem;
+      rotate: -8deg;
+    }
+    75% {
+      translate: -0.715rem -0.477rem;
+    }
+  }
+  @keyframes float-b {
+    0%,
+    100% {
+      translate: 0;
+      rotate: none;
+    }
+    30% {
+      translate: 1.191rem 0.953rem;
+    }
+    50% {
+      rotate: 10deg;
+    }
+    60% {
+      translate: -0.572rem -0.858rem;
+    }
+    90% {
+      translate: 0.858rem 0.381rem;
+    }
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/*
+ * Team identity tones — only ever used on monogram tiles, always with black
+ * text, so contrast holds in both themes. `static` keeps them emitted even
+ * though they are referenced from inline styles (var(--color-team-*)).
+ */
+@theme static {
+  --color-team-green: #98fe00;
+  --color-team-yellow: #ffd21f;
+  --color-team-orange: #ff9a3d;
+  --color-team-coral: #ff7a7a;
+  --color-team-pink: #ffb3e0;
+  --color-team-lavender: #b9b2ff;
+  --color-team-sky: #8fd3ff;
+  --color-team-mint: #6ff2c1;
+}
+
+/* Theme-aware semantic colours (light = web/phone, dark = info-screens). */
+@theme inline {
+  --color-bg: var(--theme-bg);
+  --color-fg: var(--theme-text);
+  --color-line: var(--theme-line);
+  --color-muted: var(--theme-muted);
+  --color-surface: var(--theme-surface);
+  --color-surface-2: var(--theme-surface-2);
+  --color-inverse-bg: var(--theme-text);
+  --color-inverse-fg: var(--theme-bg);
+}
+
+@layer base {
+  :root {
+    /* Fluid root size, exactly as signifly.com: every rem scales with the viewport. */
+    font-size: max(16px, min(22px, 0.9vw));
+    --site-gutter: 1rem;
+    --theme-bg: var(--color-white);
+    --theme-text: var(--color-black);
+    --theme-line: var(--color-black);
+    --theme-muted: var(--color-grey-4);
+    --theme-surface: var(--color-grey-2);
+    --theme-surface-2: var(--color-grey-3);
+    color-scheme: light;
+  }
+
+  @media (min-width: 48rem) {
+    :root {
+      --site-gutter: 2.5rem;
+    }
+  }
+  @media (min-width: 75rem) {
+    :root {
+      --site-gutter: 3rem;
+    }
+  }
+
+  /* Info-screens are read from 3–5 m away: scale the whole system up. */
+  :root:has([data-screen]) {
+    font-size: clamp(14px, 1.05vw, 44px);
+  }
+
+  [data-theme="dark"] {
+    --theme-bg: var(--color-black);
+    --theme-text: var(--color-white);
+    --theme-line: var(--color-dark-3);
+    --theme-muted: #979ba3;
+    --theme-surface: var(--color-dark-1);
+    --theme-surface-2: var(--color-dark-2);
+    color-scheme: dark;
+  }
+
+  html {
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    background-color: var(--theme-bg);
+    color: var(--theme-text);
+    font-family: var(--font-sans);
+    font-weight: 400;
+    line-height: 1.5;
+    transition: background-color 0.5s;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  strong,
+  b,
+  th {
+    font-weight: 400;
+  }
+
+  ::selection {
+    background: var(--color-pink);
+    color: var(--color-black);
+  }
+
+  :focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
+    border-radius: var(--radius-xs);
+  }
+}
+
+@layer components {
+  .container-site {
+    width: 100%;
+    max-width: var(--container-site);
+    margin-inline: auto;
+    padding-inline: var(--site-gutter);
+  }
+
+  .grid-site {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 0.625rem 1.5rem;
+  }
+
+  /* Small grey label above a statement — Signifly's "kicker". */
+  .kicker {
+    font-size: 0.8125rem;
+    line-height: 1rem;
+    color: var(--theme-muted);
+  }
+
+  /* Underline that grows from the edge on hover (signifly.com `.hover-line`). */
+  .hover-line {
+    background-image: linear-gradient(currentColor, currentColor);
+    background-position: 100% 100%;
+    background-repeat: no-repeat;
+    background-size: 0% 0.0625rem;
+    text-decoration: none;
+    transition: background-size 0.35s ease-in-out;
+  }
+  .hover-line:hover,
+  .group:hover .hover-line,
+  .hover-line[aria-current="page"],
+  .hover-line[aria-selected="true"] {
+    background-position: 0 100%;
+    background-size: 100% 0.0625rem;
+  }
+
+  /* 1px divider that draws in from the left (signifly.com `.line--top`). */
+  .hairline {
+    position: relative;
+  }
+  .hairline::before {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    top: 0;
+    height: 1px;
+    background: var(--theme-line);
+    transform-origin: left;
+    animation: line-draw 1s var(--ease-line) both;
+    animation-delay: calc(0.3s + var(--i, 0) * 60ms);
+  }
+  .hairline-soft::before {
+    opacity: 0.18;
+  }
+  [data-theme="dark"] .hairline-soft::before {
+    opacity: 0.7;
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Diagonal hatch for the matrix's "team vs itself" cells. */
+  .hatch {
+    background-image: repeating-linear-gradient(
+      -45deg,
+      transparent 0 6px,
+      color-mix(in oklab, currentColor 16%, transparent) 6px 7px
+    );
+  }
+
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/*
+ * Signifly type scale. Declared with @utility (not as component classes) so
+ * responsive variants like `md:t-medium` work.
+ */
+@utility t-small {
+  font-size: 0.8125rem;
+  line-height: 1rem;
+}
+@utility t-regular {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+@utility t-medium {
+  font-size: 1.0625rem;
+  line-height: 1.4375rem;
+}
+@utility t-large {
+  font-size: 1.25rem;
+  line-height: 1.5625rem;
+}
+@utility t-xl {
+  font-size: 1.5rem;
+  line-height: 2rem;
+}
+@utility t-h4 {
+  font-size: 1.625rem;
+  line-height: 2rem;
+  letter-spacing: -0.01em;
+  @media (min-width: 48.0625rem) {
+    font-size: 3rem;
+    line-height: 3.25rem;
+  }
+}
+@utility t-h3 {
+  font-size: 2rem;
+  line-height: 2.375rem;
+  letter-spacing: -0.015em;
+}
+@utility t-h2 {
+  font-size: 2.25rem;
+  line-height: 2.625rem;
+  letter-spacing: var(--tracking-tight);
+  @media (min-width: 48.0625rem) {
+    font-size: 4rem;
+    line-height: 4.25rem;
+  }
+}
+@utility t-h1 {
+  font-size: 3rem;
+  line-height: 3.5rem;
+  letter-spacing: var(--tracking-tight);
+  @media (min-width: 48.0625rem) {
+    font-size: 6.5rem;
+    line-height: 7rem;
+  }
+}
+@utility t-display {
+  font-size: 4.5rem;
+  line-height: 0.95;
+  letter-spacing: var(--tracking-tighter);
+  @media (min-width: 48.0625rem) {
+    font-size: 9.625rem;
+  }
+}
+
+@keyframes line-draw {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Sheet + overlay motion (Radix sets data-state; exit animations are awaited). */
+@keyframes sheet-in-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes sheet-out-down {
+  to {
+    transform: translateY(100%);
+  }
+}
+@keyframes sheet-in-right {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes sheet-out-right {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes overlay-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes overlay-out {
+  to {
+    opacity: 0;
+  }
+}
+
+.sheet-overlay[data-state="open"] {
+  animation: overlay-in 0.3s ease-out;
+}
+.sheet-overlay[data-state="closed"] {
+  animation: overlay-out 0.25s ease-in forwards;
+}
+.sheet-content[data-state="open"] {
+  animation: sheet-in-up 0.45s var(--ease-out-expo);
+}
+.sheet-content[data-state="closed"] {
+  animation: sheet-out-down 0.3s cubic-bezier(0.64, 0, 0.78, 0) forwards;
+}
+@media (min-width: 48rem) {
+  .sheet-content[data-state="open"] {
+    animation-name: sheet-in-right;
+  }
+  .sheet-content[data-state="closed"] {
+    animation-name: sheet-out-right;
+  }
 }

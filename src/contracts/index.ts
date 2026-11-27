@@ -1,0 +1,111 @@
+/**
+ * The HTTP contract between the UI and any backend.
+ *
+ * Everything the client sends or receives is described here with Zod, so a
+ * different backend (Laravel, .NET, …) can implement the same endpoints and
+ * the frontend only needs a new base URL.
+ *
+ *   GET    /api/tournaments                                   → TournamentSummary[]
+ *   POST   /api/tournaments                  CreateTournament → { slug }
+ *   GET    /api/tournaments/:slug                             → TournamentSnapshot
+ *   GET    /api/tournaments/:slug/history                     → AuditEvent[]
+ *   PUT    /api/tournaments/:slug/matches/:id/result  RecordResult → TournamentSnapshot
+ *   DELETE /api/tournaments/:slug/matches/:id/result  ClearResult  → TournamentSnapshot
+ *   POST   /api/tournaments/:slug/status     ChangeStatus     → TournamentSnapshot
+ *   GET    /api/tournaments/:slug/session                     → { isAdmin }
+ *   POST   /api/tournaments/:slug/session    Unlock           → { isAdmin: true }
+ *   DELETE /api/tournaments/:slug/session                     → { isAdmin: false }
+ *
+ * Realtime: a "tournament.changed" event `{ slug, version }` on channel
+ * `tournament:<slug>`. It carries no data — clients refetch the snapshot — so
+ * a spoofed event can never change a score.
+ */
+import { z } from "zod";
+
+export const MAX_TEAMS = 8;
+export const MIN_TEAMS = 2;
+
+const name = z.string().trim().min(1, "Required").max(40, "Keep it under 40 characters");
+const actor = z.string().trim().max(40).optional();
+
+export const RecordResultSchema = z.object({
+  homeScore: z.number().int().min(0),
+  awayScore: z.number().int().min(0),
+  /** Version the client based its edit on — rejects silent overwrites. */
+  expectedVersion: z.number().int().min(1),
+  reason: z.string().trim().max(140).optional(),
+  actor,
+});
+export type RecordResultInput = z.infer<typeof RecordResultSchema>;
+
+export const ClearResultSchema = z.object({
+  expectedVersion: z.number().int().min(1),
+  reason: z.string().trim().max(140).optional(),
+  actor,
+});
+export type ClearResultInput = z.infer<typeof ClearResultSchema>;
+
+export const ChangeStatusSchema = z.object({
+  status: z.enum(["active", "finished"]),
+  expectedVersion: z.number().int().min(1),
+  actor,
+});
+export type ChangeStatusInput = z.infer<typeof ChangeStatusSchema>;
+
+export const UnlockSchema = z.object({
+  pin: z.string().regex(/^\d{4,8}$/, "PIN is 4–8 digits"),
+});
+
+export const CreateTeamSchema = z.object({
+  name,
+  members: z.array(z.string().trim().min(1).max(40)).min(1, "Add at least one player").max(2),
+  color: z.enum(["green", "yellow", "orange", "coral", "pink", "lavender", "sky", "mint"]),
+});
+
+export const CreateTournamentSchema = z
+  .object({
+    name: name.max(60),
+    pin: z.string().regex(/^\d{4,8}$/, "PIN is 4–8 digits"),
+    format: z.object({
+      targetScore: z.number().int().min(3).max(20),
+      legs: z.union([z.literal(1), z.literal(2)]),
+    }),
+    teams: z.array(CreateTeamSchema).min(MIN_TEAMS).max(MAX_TEAMS),
+  })
+  .superRefine((value, ctx) => {
+    const teamNames = value.teams.map((t) => t.name.toLowerCase());
+    teamNames.forEach((n, i) => {
+      if (teamNames.indexOf(n) !== i) {
+        ctx.addIssue({ code: "custom", path: ["teams", i, "name"], message: "Team names must be unique" });
+      }
+    });
+    const players = value.teams.flatMap((t, ti) => t.members.map((m, mi) => ({ m: m.toLowerCase(), ti, mi })));
+    players.forEach((p, i) => {
+      const first = players.findIndex((q) => q.m === p.m);
+      if (first !== i) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["teams", p.ti, "members", p.mi],
+          message: "A player can only be on one team",
+        });
+      }
+    });
+  });
+export type CreateTournamentInput = z.infer<typeof CreateTournamentSchema>;
+
+export type ApiErrorCode =
+  | "validation"
+  | "not_found"
+  | "unauthorized"
+  | "conflict"
+  | "locked"
+  | "rate_limited"
+  | "internal";
+
+export type ApiErrorBody = {
+  error: { code: ApiErrorCode; message: string; details?: unknown };
+};
+
+export type TournamentChangedEvent = { slug: string; version: number };
+export const tournamentChannel = (slug: string) => `tournament:${slug}`;
+export const TOURNAMENT_CHANGED = "tournament.changed";

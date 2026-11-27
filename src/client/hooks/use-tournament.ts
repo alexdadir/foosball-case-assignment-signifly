@@ -1,0 +1,61 @@
+"use client";
+
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import type { TournamentSnapshot } from "@/domain";
+import type { ConnectionStatus } from "@/ui/live-dot";
+import { tournamentClient } from "../api/tournament-client";
+import { getRealtimeTransport } from "../realtime/transport";
+import { queryKeys } from "./query-keys";
+
+/** While the push channel is down, fall back to polling so screens never go stale. */
+const FALLBACK_POLL_MS = 15_000;
+
+/**
+ * Live tournament snapshot: server-rendered first paint (`initialData`),
+ * then kept fresh by realtime "changed" events → refetch, with polling as a
+ * safety net and a full resync whenever the connection comes back.
+ */
+export function useTournament(slug: string, initialData: TournamentSnapshot) {
+  const queryClient = useQueryClient();
+  const [connection, setConnection] = useState<ConnectionStatus>("connecting");
+  const previous = useRef<ConnectionStatus>("connecting");
+
+  const query = useQuery({
+    queryKey: queryKeys.detail(slug),
+    queryFn: () => tournamentClient.get(slug),
+    initialData,
+    initialDataUpdatedAt: Date.now,
+    staleTime: 5_000,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+    refetchInterval: connection === "live" ? false : FALLBACK_POLL_MS,
+  });
+
+  useEffect(() => {
+    const refresh = () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.detail(slug), exact: true });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.history(slug) });
+    };
+    return getRealtimeTransport().subscribe(
+      slug,
+      (event) => {
+        const current = queryClient.getQueryData<TournamentSnapshot>(queryKeys.detail(slug));
+        if (!current || event.version > current.tournament.version) refresh();
+      },
+      (status) => {
+        // Coming back from a drop: we may have missed events, so resync.
+        if (status === "live" && previous.current !== "live" && previous.current !== "connecting") refresh();
+        previous.current = status;
+        setConnection(status);
+      },
+    );
+  }, [slug, queryClient]);
+
+  return {
+    snapshot: query.data,
+    connection,
+    updatedAt: query.dataUpdatedAt,
+    isFetching: query.isFetching,
+  };
+}

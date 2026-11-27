@@ -1,0 +1,213 @@
+import { randomUUID } from "node:crypto";
+import {
+  colorForIndex,
+  generateFixtures,
+  uniqueShortNames,
+  type AuditEvent,
+  type Match,
+  type Team,
+} from "@/domain";
+import { hashPin } from "./auth/pin";
+import type { NewTournament } from "./repositories/tournament-repository";
+
+/** Demo PIN for every seeded tournament (documented in the README). */
+export const DEMO_PIN = "1234";
+export const DEMO_SLUGS = ["autumn-cup-2026", "friday-bar-showdown", "summer-slam-2026"];
+
+type SeedTeam = { name: string; members: string[]; strength: number };
+
+const AUTUMN_TEAMS: SeedTeam[] = [
+  { name: "Pixel Pushers", members: ["Freja Holm", "Mads Kjær"], strength: 0.85 },
+  { name: "Merge Conflict", members: ["Ida Lund", "Oscar Berg"], strength: 0.7 },
+  { name: "Kerning Kings", members: ["Sofie Dahl", "Emil Riis"], strength: 0.72 },
+  { name: "Null Pointers", members: ["Clara Bech", "Noah Vang"], strength: 0.5 },
+  { name: "Dark Mode", members: ["Alma Krogh", "Viktor Lind"], strength: 0.6 },
+  { name: "Hotfix Heroes", members: ["Asta Juhl", "Carl Moos"], strength: 0.45 },
+  { name: "Lorem Ipsum", members: ["Ella Brix", "Felix Ravn"], strength: 0.35 },
+  { name: "Turnip Twist", members: ["Nora Skov", "Theo Bang"], strength: 0.55 },
+];
+
+const SUMMER_TEAMS: SeedTeam[] = [
+  { name: "Ctrl Alt Defeat", members: ["Liv Aagaard", "Anton Friis"], strength: 0.8 },
+  { name: "Spin Doctors", members: ["Maja Thorsen"], strength: 0.6 },
+  { name: "Rod Squad", members: ["Karla Winther", "Elias Hald"], strength: 0.55 },
+  { name: "The Goalies", members: ["Agnes Bro", "Lukas Storm"], strength: 0.4 },
+  { name: "Bar Raisers", members: ["Vera Kirk", "Johan Ravnsborg"], strength: 0.5 },
+];
+
+const BRIEF_TEAMS: SeedTeam[] = [
+  { name: "Team A", members: ["Signe Mølgaard", "Rasmus Lykke"], strength: 0.5 },
+  { name: "Team B", members: ["Julie Fogh", "Aksel Wulff"], strength: 0.5 },
+  { name: "Team C", members: ["Ellen Hjort", "Malthe Skou"], strength: 0.5 },
+];
+
+const SCOREKEEPERS = [
+  { actor: "Freja", device: "iPhone · Safari" },
+  { actor: "Oscar", device: "Android phone · Chrome" },
+  { actor: null, device: "Mac · Chrome" },
+];
+
+/** Deterministic PRNG so the demo looks the same on every boot. */
+function mulberry32(seed: number) {
+  return () => {
+    seed |= 0;
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function buildTournament(opts: {
+  name: string;
+  slug: string;
+  teams: SeedTeam[];
+  playCount: number;
+  status: "active" | "finished";
+  createdAt: Date;
+  lastPlayedAt: Date;
+  rngSeed: number;
+  correctOne?: boolean;
+}): NewTournament {
+  const rand = mulberry32(opts.rngSeed);
+  const tournamentId = randomUUID();
+  const shortNames = uniqueShortNames(opts.teams.map((t) => t.name));
+  const teams: Team[] = opts.teams.map((t, i) => ({
+    id: randomUUID(),
+    name: t.name,
+    shortName: shortNames[i],
+    color: colorForIndex(i),
+    members: t.members,
+    seed: i + 1,
+  }));
+  const strength = new Map(teams.map((t, i) => [t.id, opts.teams[i].strength]));
+
+  const matches: Match[] = generateFixtures(teams.map((t) => t.id)).map((f) => ({
+    ...f,
+    id: randomUUID(),
+    result: null,
+    version: 1,
+    editCount: 0,
+  }));
+
+  const audit: AuditEvent[] = [];
+  const spacingMs = 2.6 * 60 * 60 * 1000;
+  matches.slice(0, opts.playCount).forEach((match, i) => {
+    const home = strength.get(match.homeTeamId)!;
+    const away = strength.get(match.awayTeamId)!;
+    const homeWins = rand() < home / (home + away);
+    const loserGoals = Math.floor(rand() * 10);
+    const playedAt = new Date(
+      opts.lastPlayedAt.getTime() - (opts.playCount - 1 - i) * spacingMs,
+    ).toISOString();
+    match.result = {
+      homeScore: homeWins ? 10 : loserGoals,
+      awayScore: homeWins ? loserGoals : 10,
+      playedAt,
+    };
+    match.version = 2;
+    const keeper = SCOREKEEPERS[i % SCOREKEEPERS.length];
+    audit.push({
+      id: randomUUID(),
+      tournamentId,
+      matchId: match.id,
+      type: "recorded",
+      before: null,
+      after: match.result,
+      reason: null,
+      actor: keeper.actor,
+      device: keeper.device,
+      at: playedAt,
+    });
+  });
+
+  // One honest mistake, corrected — shows "Edited · view history" in the demo.
+  if (opts.correctOne && opts.playCount > 3) {
+    const match = matches[2];
+    const original = match.result!;
+    const swapped = { ...original, homeScore: original.awayScore, awayScore: original.homeScore };
+    audit.find((a) => a.matchId === match.id)!.after = swapped;
+    audit.push({
+      id: randomUUID(),
+      tournamentId,
+      matchId: match.id,
+      type: "corrected",
+      before: swapped,
+      after: original,
+      reason: "Scores were entered the wrong way round",
+      actor: "Ida",
+      device: "iPhone · Safari",
+      at: new Date(new Date(original.playedAt).getTime() + 4 * 60 * 1000).toISOString(),
+    });
+    match.version = 3;
+    match.editCount = 1;
+  }
+
+  if (opts.status === "finished") {
+    audit.push({
+      id: randomUUID(),
+      tournamentId,
+      matchId: null,
+      type: "finished",
+      before: null,
+      after: null,
+      reason: null,
+      actor: "Liv",
+      device: "Mac · Chrome",
+      at: new Date(opts.lastPlayedAt.getTime() + 10 * 60 * 1000).toISOString(),
+    });
+  }
+
+  return {
+    tournament: {
+      id: tournamentId,
+      slug: opts.slug,
+      name: opts.name,
+      status: opts.status,
+      format: { targetScore: 10, legs: 1, pointsForWin: 3 },
+      createdAt: opts.createdAt.toISOString(),
+      version: 1 + audit.length,
+    },
+    pinHash: hashPin(DEMO_PIN),
+    teams,
+    matches,
+    audit: audit.sort((a, b) => a.at.localeCompare(b.at)),
+  };
+}
+
+export function buildSeed(now = new Date()): NewTournament[] {
+  const day = 24 * 60 * 60 * 1000;
+  return [
+    buildTournament({
+      name: "Autumn Cup 2026",
+      slug: "autumn-cup-2026",
+      teams: AUTUMN_TEAMS,
+      playCount: 17,
+      status: "active",
+      createdAt: new Date(now.getTime() - 4 * day),
+      lastPlayedAt: new Date(now.getTime() - 25 * 60 * 1000),
+      rngSeed: 2026,
+      correctOne: true,
+    }),
+    buildTournament({
+      name: "Friday Bar Showdown",
+      slug: "friday-bar-showdown",
+      teams: BRIEF_TEAMS,
+      playCount: 0,
+      status: "active",
+      createdAt: new Date(now.getTime() - 2 * 60 * 60 * 1000),
+      lastPlayedAt: now,
+      rngSeed: 7,
+    }),
+    buildTournament({
+      name: "Summer Slam 2026",
+      slug: "summer-slam-2026",
+      teams: SUMMER_TEAMS,
+      playCount: 10,
+      status: "finished",
+      createdAt: new Date(now.getTime() - 120 * day),
+      lastPlayedAt: new Date(now.getTime() - 110 * day),
+      rngSeed: 42,
+    }),
+  ];
+}
