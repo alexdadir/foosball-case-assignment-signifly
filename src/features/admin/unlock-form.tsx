@@ -32,11 +32,12 @@ export function UnlockForm({
         </p>
         <h1 className="t-h3 mb-2">Enter the tournament PIN</h1>
         <p className="mb-10 text-muted">
-          Only scorekeepers can change results in <span className="text-fg">{name}</span>. Everyone else can{" "}
+          You don&apos;t need it to enter or fix scores: anyone can do that from the{" "}
           <Link href={`/t/${slug}`} className="hover-line text-fg">
-            follow along
+            {name} dashboard
           </Link>
-          .
+          . The PIN is for the scorekeeper, to review every edit, revert anything that looks wrong, and finish the
+          tournament.
         </p>
         <form onSubmit={submit} className="space-y-6">
           <label className="block">

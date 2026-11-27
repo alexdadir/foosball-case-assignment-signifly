@@ -56,6 +56,7 @@ We support both through a tournament setting, `legs: 1 | 2`. The default is 1: 8
 - **Points:** 3 for a win, 0 for a loss. This matches the brief's example (2 wins = 6 points).
 - **Tiebreakers, in order:** points → head-to-head → goal difference → goals scored → shared rank (shown as "=2"). The UI explains how a tie was broken.
 - **Teams have 1–2 players** (singles or doubles). A player can't appear in two teams in the same tournament.
+- **A team is its players until it picks a name.** The default name is the players' first names ("Alex & Signe"), or full names when first names would be ambiguous or clash with another team. Naming a team is optional, both when creating the tournament and later.
 
 ---
 
@@ -437,6 +438,7 @@ Feedback on version 1: the homepage read like a website (title and subtitle), no
 |---|---|
 | The homepage renders the dashboard of your last-viewed tournament | The first screen should do the job: enter a score, see your next match, see the standings. The tournament list moved to `/tournaments` and a switcher. |
 | Players pick their name, with no login | It costs one tap, personalises everything and prefills the signature. It's not security, and we don't present it as security. |
+| Team names are optional; teams start as "Alex & Signe" | Nobody has to invent a name to get going, and a default made of names is the most recognisable one in an office. Naming the team is offered once, right after you pick your name, and never forced. |
 | Anyone can enter and fix scores | The people at the table know the score. A single scorekeeper doesn't scale and becomes a queue. |
 | Every change is signed; fixes need a reason | Accountability instead of permission: you can do it, but you have to own it. A picked reason is one tap and makes the history readable. |
 | "Edited" everywhere, details only in the history | The TV shows *that* something changed, not who or why. That's enough to prompt a look without turning the screen into a log. |

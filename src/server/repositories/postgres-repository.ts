@@ -7,6 +7,7 @@ import type {
   NewTournament,
   ResultChange,
   StatusChange,
+  TeamRename,
   TournamentRepository,
 } from "./tournament-repository";
 
@@ -150,6 +151,24 @@ export class PostgresTournamentRepository implements TournamentRepository {
         await this.requireId(tx, slug);
         throw new AppError("conflict", "The tournament was just updated by someone else.");
       }
+      await tx.insert(auditEvents).values(toAuditRow(audit));
+    });
+    return (await this.findBySlug(slug))!;
+  }
+
+  async renameTeam({ slug, teamId, name, shortName, audit }: TeamRename) {
+    await this.db.transaction(async (tx) => {
+      const tournamentId = await this.requireId(tx, slug);
+      const updated = await tx
+        .update(teams)
+        .set({ name, shortName })
+        .where(and(eq(teams.id, teamId), eq(teams.tournamentId, tournamentId)))
+        .returning({ id: teams.id });
+      if (updated.length === 0) throw new AppError("not_found", "Team not found.");
+      await tx
+        .update(tournaments)
+        .set({ version: sql`${tournaments.version} + 1` })
+        .where(eq(tournaments.id, tournamentId));
       await tx.insert(auditEvents).values(toAuditRow(audit));
     });
     return (await this.findBySlug(slug))!;

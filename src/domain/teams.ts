@@ -42,3 +42,54 @@ export function teamById(teams: Team[]): Map<string, Team> {
 export function membersLabel(team: Pick<Team, "members">): string {
   return team.members.join(" & ");
 }
+
+/**
+ * What a team is called until it picks a name: its players' first names,
+ * "Alex & Signe". Full names when the first names alone would be ambiguous
+ * (two Alexes in one team).
+ */
+export function defaultTeamName(members: string[]): string {
+  const full = members.map((m) => m.trim()).filter(Boolean);
+  const first = full.map((m) => m.split(/\s+/)[0]);
+  const ambiguous = new Set(first.map((f) => f.toLowerCase())).size < first.length;
+  return (ambiguous ? full : first).join(" & ");
+}
+
+/** True while the team still goes by its players' names. */
+export function hasDefaultName(team: Pick<Team, "name" | "members">): boolean {
+  return team.name === defaultTeamName(team.members) || team.name === membersLabel(team);
+}
+
+/**
+ * The name a team ends up with: the one it chose, or its players' names.
+ * If the first-name default is already taken by another team, it falls back
+ * to full names, so every team in a tournament keeps a distinct name.
+ */
+export function resolveTeamName(members: string[], chosen: string | undefined, taken: string[]): string {
+  const custom = chosen?.trim();
+  if (custom) return custom;
+  const name = defaultTeamName(members);
+  const isTaken = taken.some((t) => t.toLowerCase() === name.toLowerCase());
+  return isTaken ? membersLabel({ members: members.map((m) => m.trim()).filter(Boolean) }) : name;
+}
+
+/** Resolves every team's name in order, each avoiding the names before it. */
+export function resolveTeamNames(teams: Array<{ name?: string; members: string[] }>): string[] {
+  const customs = teams.map((t) => t.name?.trim()).filter((n): n is string => Boolean(n));
+  const names: string[] = [];
+  for (const team of teams) {
+    names.push(resolveTeamName(team.members, team.name, [...customs, ...names]));
+  }
+  return names;
+}
+
+/** A monogram for one team that doesn't clash with the others' ("AS", then "AS2"…). */
+export function uniqueShortName(name: string, taken: string[]): string {
+  const base = deriveShortName(name);
+  const used = new Set(taken);
+  if (!used.has(base)) return base;
+  for (let n = 2; ; n++) {
+    const candidate = `${base.slice(0, 2)}${n}`;
+    if (!used.has(candidate)) return candidate;
+  }
+}

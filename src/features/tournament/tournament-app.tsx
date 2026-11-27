@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useAdminSession, useStatusMutation } from "@/client/hooks/use-admin";
 import { usePlayer, type PlayerChoice } from "@/client/hooks/use-player";
 import { useResultMutations } from "@/client/hooks/use-results";
+import { useRenameTeam } from "@/client/hooks/use-team-name";
 import { useTournament } from "@/client/hooks/use-tournament";
 import { useTournamentView, type TournamentView } from "@/client/hooks/use-tournament-view";
 import { teamQueue, type Match, type Team, type TournamentSnapshot } from "@/domain";
@@ -21,6 +22,7 @@ import { MatchDetailSheet } from "../matches/match-detail-sheet";
 import { MatchList } from "../matches/match-list";
 import { ResultsMatrix } from "../matrix/results-matrix";
 import { PlayerPanel } from "../player/player-panel";
+import { TeamNameSheet } from "../player/team-name-form";
 import { WhoAreYouSheet } from "../player/who-are-you-sheet";
 import { ScoreEntrySheet } from "../score-entry/score-entry-sheet";
 import { TeamGrid, TeamSheet } from "../teams/team-grid";
@@ -57,6 +59,7 @@ export function TournamentApp({
   const session = useAdminSession(slug, initialIsAdmin);
   const player = usePlayer(slug, snapshot.teams, initialPlayer);
   const { record, clear } = useResultMutations(slug);
+  const rename = useRenameTeam(slug);
   const status = useStatusMutation(slug);
 
   const scorekeeper = mode === "admin";
@@ -70,6 +73,7 @@ export function TournamentApp({
   const [statusOpen, setStatusOpen] = useState(false);
   const [whoOpen, setWhoOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [renameOpen, setRenameOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const panelVisible = useInView(panelRef);
 
@@ -125,6 +129,7 @@ export function TournamentApp({
                 view={view}
                 player={player}
                 onPick={() => setWhoOpen(true)}
+                onRename={() => setRenameOpen(true)}
                 onEnterScore={enterScore}
                 onOpenMatch={setDetailMatch}
               />
@@ -233,6 +238,20 @@ export function TournamentApp({
         onClose={() => setWhoOpen(false)}
         onChoose={player.choose}
         onWatch={player.watch}
+        renaming={rename.isPending}
+        onRename={(team, name, actor) => rename.mutate({ teamId: team.id, name, actor })}
+      />
+      <TeamNameSheet
+        team={renameOpen ? (player.me?.team ?? null) : null}
+        pending={rename.isPending}
+        onClose={() => setRenameOpen(false)}
+        onSave={(name) => {
+          if (!player.me) return;
+          rename.mutate(
+            { teamId: player.me.team.id, name, actor: player.me.name },
+            { onSuccess: () => setRenameOpen(false) },
+          );
+        }}
       />
       <TournamentSwitcher open={switcherOpen} currentSlug={slug} onClose={() => setSwitcherOpen(false)} />
       {scorekeeper ? (

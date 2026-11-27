@@ -77,7 +77,7 @@ export type TournamentSnapshot = {
   matches: Match[];
 };
 
-export type AuditEventType = "recorded" | "corrected" | "cleared" | "finished" | "reopened";
+export type AuditEventType = "recorded" | "corrected" | "cleared" | "renamed" | "finished" | "reopened";
 
 export type AuditEvent = {
   id: string;
@@ -86,6 +86,7 @@ export type AuditEvent = {
   type: AuditEventType;
   before: MatchResult | null;
   after: MatchResult | null;
+  /** Why a score changed. For "renamed": the old and new team name ("Alex & Signe → Pixel Pushers"). */
   reason: string | null;
   /**
    * The name the person signed the change with. Required for every score

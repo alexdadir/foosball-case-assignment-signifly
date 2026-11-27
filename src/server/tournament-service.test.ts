@@ -128,6 +128,53 @@ describe("tournament service", () => {
   });
 });
 
+describe("team names", () => {
+  it("names teams after their players unless they choose a name", async () => {
+    const service = createTournamentService({
+      repo: new MemoryTournamentRepository(),
+      publisher: { publish: async () => {} },
+    });
+    const snapshot = await service.createTournament({
+      name: "Names",
+      pin: "4321",
+      format: { targetScore: 10, legs: 1 },
+      teams: [
+        { name: "", members: ["Alex Dadi", "Signe Mølgaard"], color: "green" },
+        { name: "Rod Rockets", members: ["Ann"], color: "pink" },
+      ],
+    });
+    expect(snapshot.teams.map((t) => [t.name, t.shortName])).toEqual([
+      ["Alex & Signe", "AS"],
+      ["Rod Rockets", "RR"],
+    ]);
+  });
+
+  it("lets a team pick a name, signed and logged, and go back to its players' names", async () => {
+    const { service, snapshot, events, slug } = await setup();
+    const team = snapshot.teams[0];
+
+    const renamed = await service.renameTeam(slug, team.id, { name: "Pixel Pushers", actor: "Ann" }, ctx);
+    expect(renamed.teams[0]).toMatchObject({ name: "Pixel Pushers", shortName: "PP" });
+    expect(events).toHaveLength(1);
+    expect((await service.history(slug))[0]).toMatchObject({
+      type: "renamed",
+      actor: "Ann",
+      reason: "Team A → Pixel Pushers",
+    });
+
+    const reset = await service.renameTeam(slug, team.id, { name: "", actor: "Ann" }, ctx);
+    expect(reset.teams[0]).toMatchObject({ name: "Ann & Bo", shortName: "AB" });
+  });
+
+  it("won't give two teams the same name", async () => {
+    const { service, snapshot, slug } = await setup();
+    await expectCode(
+      service.renameTeam(slug, snapshot.teams[0].id, { name: "team b", actor: "Ann" }, ctx),
+      "validation",
+    );
+  });
+});
+
 describe("score change contract", () => {
   it("never accepts an anonymous change, and removing a result needs a reason", () => {
     expect(RecordResultSchema.safeParse({ homeScore: 10, awayScore: 2, expectedVersion: 1 }).success).toBe(false);

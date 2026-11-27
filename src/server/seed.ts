@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   colorForIndex,
   generateFixtures,
+  resolveTeamNames,
   uniqueShortNames,
   type AuditEvent,
   type Match,
@@ -14,22 +15,23 @@ import type { NewTournament } from "./repositories/tournament-repository";
 export const DEMO_PIN = "1234";
 export const DEMO_SLUGS = ["autumn-cup-2026", "friday-bar-showdown", "summer-slam-2026"];
 
+/** `name: ""` means the team never picked one, so it goes by its players' names. */
 type SeedTeam = { name: string; members: string[]; strength: number };
 
 const AUTUMN_TEAMS: SeedTeam[] = [
   { name: "Pixel Pushers", members: ["Freja Holm", "Mads Kjær"], strength: 0.85 },
   { name: "Merge Conflict", members: ["Ida Lund", "Oscar Berg"], strength: 0.7 },
   { name: "Kerning Kings", members: ["Sofie Dahl", "Emil Riis"], strength: 0.72 },
-  { name: "Null Pointers", members: ["Clara Bech", "Noah Vang"], strength: 0.5 },
+  { name: "", members: ["Clara Bech", "Noah Vang"], strength: 0.5 },
   { name: "Dark Mode", members: ["Alma Krogh", "Viktor Lind"], strength: 0.6 },
-  { name: "Hotfix Heroes", members: ["Asta Juhl", "Carl Moos"], strength: 0.45 },
-  { name: "Lorem Ipsum", members: ["Ella Brix", "Felix Ravn"], strength: 0.35 },
+  { name: "", members: ["Asta Juhl", "Carl Moos"], strength: 0.45 },
+  { name: "", members: ["Ella Brix", "Felix Ravn"], strength: 0.35 },
   { name: "Turnip Twist", members: ["Nora Skov", "Theo Bang"], strength: 0.55 },
 ];
 
 const SUMMER_TEAMS: SeedTeam[] = [
   { name: "Ctrl Alt Defeat", members: ["Liv Aagaard", "Anton Friis"], strength: 0.8 },
-  { name: "Spin Doctors", members: ["Maja Thorsen"], strength: 0.6 },
+  { name: "", members: ["Maja Thorsen"], strength: 0.6 },
   { name: "Rod Squad", members: ["Karla Winther", "Elias Hald"], strength: 0.55 },
   { name: "The Goalies", members: ["Agnes Bro", "Lukas Storm"], strength: 0.4 },
   { name: "Bar Raisers", members: ["Vera Kirk", "Johan Ravnsborg"], strength: 0.5 },
@@ -71,10 +73,11 @@ function buildTournament(opts: {
 }): NewTournament {
   const rand = mulberry32(opts.rngSeed);
   const tournamentId = randomUUID();
-  const shortNames = uniqueShortNames(opts.teams.map((t) => t.name));
+  const names = resolveTeamNames(opts.teams);
+  const shortNames = uniqueShortNames(names);
   const teams: Team[] = opts.teams.map((t, i) => ({
     id: randomUUID(),
-    name: t.name,
+    name: names[i],
     shortName: shortNames[i],
     color: colorForIndex(i),
     members: t.members,

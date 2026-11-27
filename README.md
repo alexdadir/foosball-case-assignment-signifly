@@ -46,6 +46,7 @@ Then change the score from another phone: it asks for a reason and a name, the T
 ### Players (phone)
 The dashboard is built around the three things a player comes for: **enter a score, find their next match, see the standings.**
 - **"Who are you?"** Pick your name from the roster. There's no account or password; it just personalises the page, prefills your name when you enter a score, and is remembered on that phone.
+- **Team names are optional.** A team goes by its players' first names ("Alex & Signe", monogram "AS") until it picks a name. Picking your name offers a team name as an optional second step, and **Rename** on the dashboard changes it later. Renames are signed and logged like score changes.
 - **Your next match:** the opponent, how many matches are ahead of yours on the table, and a big **Enter score** button. If you played out of order, you can enter any of your other matches.
 - **Two-tap entry.** Since it's first to 10, you tap the winner, then the loser's goals. Impossible scores (10–10, 7–3) can't be entered. The confirmation names the winner in words, which catches swapped teams.
 - **Fixing a score** works the same way, plus a reason (*Wrong winner*, *Wrong goal count* or *Other*) and your name. Entered on the wrong match? Remove it, with your name.
@@ -77,7 +78,7 @@ The dashboard is built around the three things a player comes for: **enter a sco
 - **Oversight, not typing:** a feed of recent edits (what changed, from what, why, by whom), each with a one-tap **Revert** on the latest change to a match.
 - **10-second undo** after every save, for everyone.
 - **Finish tournament** locks every result. It can be reopened, and that is logged too.
-- **Create a tournament** with 2–8 teams, one or two players each, and a colour per team. Choose the target score and whether each pair plays once or twice (home and away).
+- **Create a tournament** with 2–8 teams, one or two players each, and a colour per team. Team names are optional: a blank one becomes the players' names, shown as you type. Choose the target score and whether each pair plays once or twice (home and away).
 
 ## Keeping scores honest without user accounts
 
@@ -168,7 +169,7 @@ The tokens come from signifly.com's production CSS. Details are in [`docs/STRATE
 ## Tests
 
 ```bash
-pnpm test        # Vitest: domain rules + use-cases (43 tests)
+pnpm test        # Vitest: domain rules + use-cases (51 tests)
 pnpm test:e2e    # Playwright on desktop + phone (uses your installed Chrome)
 pnpm typecheck && pnpm lint
 ```

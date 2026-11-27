@@ -66,7 +66,7 @@ export const auditEvents = pgTable(
       .notNull()
       .references(() => tournaments.id, { onDelete: "cascade" }),
     matchId: uuid("match_id"),
-    type: text("type", { enum: ["recorded", "corrected", "cleared", "finished", "reopened"] }).notNull(),
+    type: text("type", { enum: ["recorded", "corrected", "cleared", "renamed", "finished", "reopened"] }).notNull(),
     before: jsonb("before"),
     after: jsonb("after"),
     reason: text("reason"),

@@ -4,12 +4,16 @@ import type {
   ClearResultInput,
   CreateTournamentInput,
   RecordResultInput,
+  RenameTeamInput,
 } from "@/contracts";
 import {
   computeStandings,
   generateFixtures,
   progress,
+  resolveTeamName,
+  resolveTeamNames,
   sameResult,
+  uniqueShortName,
   uniqueShortNames,
   validateScore,
   type AuditEvent,
@@ -171,6 +175,45 @@ export function createTournamentService({ repo, publisher, now = () => new Date(
       return updated;
     },
 
+    /**
+     * Give a team a name, or an empty one to go back to its players' names.
+     * Signed and logged like a score change; the monogram follows the name.
+     */
+    async renameTeam(slug: string, teamId: string, input: RenameTeamInput, ctx: RequestContext) {
+      const snapshot = await getSnapshot(slug);
+      requireActive(snapshot);
+      const team = snapshot.teams.find((t) => t.id === teamId);
+      if (!team) throw new AppError("not_found", "Team not found.");
+      const others = snapshot.teams.filter((t) => t.id !== teamId);
+
+      const name = resolveTeamName(team.members, input.name, others.map((t) => t.name));
+      if (name === team.name) return snapshot;
+      if (others.some((t) => t.name.toLowerCase() === name.toLowerCase())) {
+        throw new AppError("validation", `Another team is already called ${name}.`);
+      }
+
+      const updated = await repo.renameTeam({
+        slug,
+        teamId,
+        name,
+        shortName: uniqueShortName(name, others.map((t) => t.shortName)),
+        audit: audit(
+          snapshot,
+          {
+            type: "renamed",
+            matchId: null,
+            before: null,
+            after: null,
+            reason: `${team.name} → ${name}`,
+            actor: input.actor,
+          },
+          ctx,
+        ),
+      });
+      await broadcast(updated);
+      return updated;
+    },
+
     async changeStatus(slug: string, input: ChangeStatusInput, ctx: RequestContext) {
       const snapshot = await getSnapshot(slug);
       if (snapshot.tournament.status === input.status) return snapshot;
@@ -198,10 +241,12 @@ export function createTournamentService({ repo, publisher, now = () => new Date(
 
     async createTournament(input: CreateTournamentInput): Promise<TournamentSnapshot> {
       const slug = await uniqueSlug(input.name);
-      const shortNames = uniqueShortNames(input.teams.map((t) => t.name));
+      // Teams without a name go by their players' names ("Alex & Signe").
+      const names = resolveTeamNames(input.teams);
+      const shortNames = uniqueShortNames(names);
       const teams: Team[] = input.teams.map((t, i) => ({
         id: newId(),
-        name: t.name,
+        name: names[i],
         shortName: shortNames[i],
         color: t.color,
         members: t.members,

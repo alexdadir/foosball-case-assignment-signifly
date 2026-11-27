@@ -25,6 +25,14 @@ export type ResultChange = {
   audit: AuditEvent;
 };
 
+export type TeamRename = {
+  slug: string;
+  teamId: string;
+  name: string;
+  shortName: string;
+  audit: AuditEvent;
+};
+
 export type StatusChange = {
   slug: string;
   status: TournamentStatus;
@@ -50,5 +58,6 @@ export interface TournamentRepository {
   changeResult(change: ResultChange): Promise<TournamentSnapshot>;
   /** Throws `AppError("conflict")` when `expectedVersion` is stale. */
   changeStatus(change: StatusChange): Promise<TournamentSnapshot>;
+  renameTeam(change: TeamRename): Promise<TournamentSnapshot>;
   history(slug: string): Promise<AuditEvent[]>;
 }

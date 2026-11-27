@@ -5,6 +5,7 @@ import type {
   ClearResultInput,
   CreateTournamentInput,
   RecordResultInput,
+  RenameTeamInput,
 } from "@/contracts";
 import type { AuditEvent, TournamentSnapshot, TournamentSummary } from "@/domain";
 
@@ -20,6 +21,7 @@ export interface TournamentClient {
   recordResult(slug: string, matchId: string, input: RecordResultInput): Promise<TournamentSnapshot>;
   clearResult(slug: string, matchId: string, input: ClearResultInput): Promise<TournamentSnapshot>;
   changeStatus(slug: string, input: ChangeStatusInput): Promise<TournamentSnapshot>;
+  renameTeam(slug: string, teamId: string, input: RenameTeamInput): Promise<TournamentSnapshot>;
   session(slug: string): Promise<{ isAdmin: boolean }>;
   unlock(slug: string, pin: string): Promise<{ isAdmin: boolean }>;
   lock(slug: string): Promise<{ isAdmin: boolean }>;
@@ -60,6 +62,9 @@ export class HttpTournamentClient implements TournamentClient {
   }
   changeStatus(slug: string, input: ChangeStatusInput) {
     return this.request<TournamentSnapshot>("POST", `/tournaments/${slug}/status`, input);
+  }
+  renameTeam(slug: string, teamId: string, input: RenameTeamInput) {
+    return this.request<TournamentSnapshot>("PUT", `/tournaments/${slug}/teams/${teamId}`, input);
   }
   session(slug: string) {
     return this.request<{ isAdmin: boolean }>("GET", `/tournaments/${slug}/session`);

@@ -59,9 +59,10 @@ function EventRow({ event, snapshot, index }: { event: AuditEvent; snapshot: Tou
       />
       <div className="min-w-0">
         <p className="t-regular md:t-medium">{title}</p>
-        {detail || event.reason ? (
+        {/* A rename's "reason" is the name change itself, already in the title. */}
+        {detail || (event.reason && event.type !== "renamed") ? (
           <p className="t-small text-muted">
-            {[detail, event.reason ? `“${event.reason}”` : null].filter(Boolean).join(" · ")}
+            {[detail, event.reason && event.type !== "renamed" ? `“${event.reason}”` : null].filter(Boolean).join(" · ")}
           </p>
         ) : null}
         <p className="mt-1 t-small text-muted">

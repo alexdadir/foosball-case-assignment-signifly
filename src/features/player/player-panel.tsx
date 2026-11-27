@@ -2,7 +2,7 @@
 
 import type { PlayerSession } from "@/client/hooks/use-player";
 import type { TournamentView } from "@/client/hooks/use-tournament-view";
-import { opponentOf, teamQueue, type Match } from "@/domain";
+import { hasDefaultName, opponentOf, teamQueue, type Match } from "@/domain";
 import { Button } from "@/ui/button";
 import { Monogram } from "@/ui/monogram";
 
@@ -15,6 +15,7 @@ export function PlayerPanel({
   view,
   player,
   onPick,
+  onRename,
   onEnterScore,
   onOpenMatch,
 }: {
@@ -22,6 +23,8 @@ export function PlayerPanel({
   player: PlayerSession;
   /** Open the "Who are you?" picker. */
   onPick: () => void;
+  /** Open the optional team-name sheet. */
+  onRename: () => void;
   onEnterScore: (match: Match) => void;
   onOpenMatch: (match: Match) => void;
 }) {
@@ -74,7 +77,12 @@ export function PlayerPanel({
       <div className="flex items-center gap-4">
         <Monogram team={team} size="lg" />
         <div className="min-w-0">
-          <p className="truncate t-xl">{team.name}</p>
+          <p className="flex min-w-0 items-baseline gap-3">
+            <span className="truncate t-xl">{team.name}</span>
+            <button type="button" onClick={onRename} className="hover-line shrink-0 t-small text-muted">
+              {hasDefaultName(team) ? "Name your team" : "Rename"}
+            </button>
+          </p>
           <p className="t-regular text-muted">
             {row && anyPlayed ? (
               <>

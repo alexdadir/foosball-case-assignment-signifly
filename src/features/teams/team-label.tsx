@@ -35,7 +35,10 @@ export function TeamLabel({
         ) : (
           <span className={cn("block truncate", dim && "text-muted", nameClassName)}>{team.name}</span>
         )}
-        {showMembers ? <span className="block truncate t-small text-muted">{membersLabel(team)}</span> : null}
+        {/* Skipped when it would just repeat the name (a team called "Alex & Signe"). */}
+        {showMembers && membersLabel(team) !== team.name ? (
+          <span className="block truncate t-small text-muted">{membersLabel(team)}</span>
+        ) : null}
       </span>
     </span>
   );

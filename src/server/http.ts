@@ -40,7 +40,7 @@ export async function parseBody<S extends z.ZodType>(request: Request, schema: S
 
 export async function requireAdmin(slug: string) {
   if (!(await isAdmin(slug))) {
-    throw new AppError("unauthorized", "Unlock admin mode with the tournament PIN first.");
+    throw new AppError("unauthorized", "Unlock scorekeeper mode with the tournament PIN first.");
   }
 }
 

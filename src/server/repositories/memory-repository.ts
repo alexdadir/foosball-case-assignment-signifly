@@ -4,22 +4,27 @@ import type {
   NewTournament,
   ResultChange,
   StatusChange,
+  TeamRename,
   TournamentRepository,
 } from "./tournament-repository";
 
 type Row = { snapshot: TournamentSnapshot; pinHash: string; audit: AuditEvent[] };
 
+/** The data behind the in-memory repository: plain values, so it can outlive the code that wraps it. */
+export type MemoryStore = Map<string, Row>;
+
+export function seedMemoryStore(seed: NewTournament[]): MemoryStore {
+  return new Map(seed.map((t) => [t.tournament.slug, toRow(t)]));
+}
+
 /**
  * Zero-config storage for local development, tests and the demo when no
- * database is configured. State lives in process memory (kept on globalThis
- * so it survives hot reloads) and is seeded on first use.
+ * database is configured. State lives in process memory. The store is passed
+ * in, so the composition root can keep it across hot reloads while this
+ * class (and the rules around it) always run the current code.
  */
 export class MemoryTournamentRepository implements TournamentRepository {
-  private rows = new Map<string, Row>();
-
-  constructor(seed: NewTournament[] = []) {
-    for (const t of seed) this.insert(t);
-  }
+  constructor(private readonly rows: MemoryStore = new Map()) {}
 
   async list() {
     return [...this.rows.values()].map((r) => structuredClone(r.snapshot));
@@ -42,7 +47,7 @@ export class MemoryTournamentRepository implements TournamentRepository {
     if (this.rows.has(input.tournament.slug)) {
       throw new AppError("conflict", "A tournament with that address already exists.");
     }
-    this.insert(input);
+    this.rows.set(input.tournament.slug, toRow(input));
     return structuredClone(this.rows.get(input.tournament.slug)!.snapshot);
   }
 
@@ -72,17 +77,20 @@ export class MemoryTournamentRepository implements TournamentRepository {
     return structuredClone(row.snapshot);
   }
 
+  async renameTeam(change: TeamRename) {
+    const row = this.require(change.slug);
+    const team = row.snapshot.teams.find((t) => t.id === change.teamId);
+    if (!team) throw new AppError("not_found", "Team not found.");
+    team.name = change.name;
+    team.shortName = change.shortName;
+    row.snapshot.tournament.version += 1;
+    row.audit.push(change.audit);
+    return structuredClone(row.snapshot);
+  }
+
   async history(slug: string) {
     const row = this.require(slug);
     return structuredClone([...row.audit].reverse());
-  }
-
-  private insert({ tournament, teams, matches, pinHash, audit = [] }: NewTournament) {
-    this.rows.set(tournament.slug, {
-      snapshot: structuredClone({ tournament, teams, matches }),
-      pinHash,
-      audit: structuredClone(audit),
-    });
   }
 
   private require(slug: string) {
@@ -90,4 +98,8 @@ export class MemoryTournamentRepository implements TournamentRepository {
     if (!row) throw new AppError("not_found", "Tournament not found.");
     return row;
   }
+}
+
+function toRow({ tournament, teams, matches, pinHash, audit = [] }: NewTournament): Row {
+  return { snapshot: structuredClone({ tournament, teams, matches }), pinHash, audit: structuredClone(audit) };
 }

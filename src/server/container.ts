@@ -3,7 +3,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "./db/schema";
 import { InProcessPublisher, SupabasePublisher, type RealtimePublisher } from "./realtime/publisher";
-import { MemoryTournamentRepository } from "./repositories/memory-repository";
+import { MemoryTournamentRepository, seedMemoryStore, type MemoryStore } from "./repositories/memory-repository";
 import { PostgresTournamentRepository } from "./repositories/postgres-repository";
 import type { TournamentRepository } from "./repositories/tournament-repository";
 import { buildSeed } from "./seed";
@@ -26,38 +26,52 @@ type Container = {
   subscribe?: InProcessPublisher["subscribe"];
 };
 
+type Db = ConstructorParameters<typeof PostgresTournamentRepository>[0];
+
 /**
- * The container lives on globalThis so in-memory data survives hot reloads.
- * Bump the key when the shape of that data changes, so a running dev server
- * reseeds instead of serving objects from the previous shape.
+ * What has to outlive a hot reload: the data (in-memory store or database
+ * pool) and the realtime channel that open screens are subscribed to. These
+ * are kept on globalThis. Everything with rules in it — the service and the
+ * repository wrappers — is rebuilt from the current code on every call
+ * (cheap), so edits apply without restarting the dev server.
+ *
+ * Bump the key when the shape of the stored data changes, so a running dev
+ * server reseeds instead of serving data in the old shape.
  */
-const STORE_KEY = "__foosball_v3";
-const globalRef = globalThis as typeof globalThis & { [STORE_KEY]?: Container };
+type Shared = Pick<Container, "publisher" | "realtime" | "subscribe"> & {
+  memory: MemoryStore | null;
+  db: Db | null;
+};
+const SHARED_KEY = "__foosball_shared_v2";
+const globalRef = globalThis as typeof globalThis & { [SHARED_KEY]?: Shared };
 
 export function container(): Container {
-  return (globalRef[STORE_KEY] ??= build());
+  const shared = (globalRef[SHARED_KEY] ??= connect());
+  const repo: TournamentRepository = shared.db
+    ? new PostgresTournamentRepository(shared.db)
+    : new MemoryTournamentRepository(shared.memory!);
+  return {
+    service: createTournamentService({ repo, publisher: shared.publisher }),
+    publisher: shared.publisher,
+    storage: shared.db ? "postgres" : "memory",
+    realtime: shared.realtime,
+    subscribe: shared.subscribe,
+  };
 }
 
-function build(): Container {
+function connect(): Shared {
   const databaseUrl = process.env.DATABASE_URL;
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-  const repo: TournamentRepository = databaseUrl
-    ? new PostgresTournamentRepository(
-        // `prepare: false` keeps us compatible with Supabase's transaction pooler.
-        drizzle(postgres(databaseUrl, { prepare: false, max: 5 }), { schema }),
-      )
-    : new MemoryTournamentRepository(buildSeed());
-
-  const publisher: RealtimePublisher =
-    supabaseUrl && supabaseKey ? new SupabasePublisher(supabaseUrl, supabaseKey) : new InProcessPublisher();
-
+  // Decided once, here: route handlers are bundled separately, so an
+  // `instanceof` check on a shared object can fail in another bundle.
+  const inProcess = supabaseUrl && supabaseKey ? null : new InProcessPublisher();
   return {
-    service: createTournamentService({ repo, publisher }),
-    publisher,
-    storage: databaseUrl ? "postgres" : "memory",
-    realtime: publisher instanceof InProcessPublisher ? "sse" : "supabase",
-    subscribe: publisher instanceof InProcessPublisher ? publisher.subscribe.bind(publisher) : undefined,
+    // `prepare: false` keeps us compatible with Supabase's transaction pooler.
+    db: databaseUrl ? drizzle(postgres(databaseUrl, { prepare: false, max: 5 }), { schema }) : null,
+    memory: databaseUrl ? null : seedMemoryStore(buildSeed()),
+    publisher: inProcess ?? new SupabasePublisher(supabaseUrl!, supabaseKey!),
+    realtime: inProcess ? "sse" : "supabase",
+    subscribe: inProcess ? inProcess.subscribe.bind(inProcess) : undefined,
   };
 }

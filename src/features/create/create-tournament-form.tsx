@@ -5,7 +5,15 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { tournamentClient } from "@/client/api/tournament-client";
 import { CreateTournamentSchema, MAX_TEAMS, MIN_TEAMS, type CreateTournamentInput } from "@/contracts";
-import { TEAM_COLORS, colorForIndex, matchCount, uniqueShortNames, type TeamColor } from "@/domain";
+import {
+  TEAM_COLORS,
+  colorForIndex,
+  defaultTeamName,
+  matchCount,
+  resolveTeamNames,
+  uniqueShortNames,
+  type TeamColor,
+} from "@/domain";
 import { Button } from "@/ui/button";
 import { cn } from "@/ui/cn";
 import { Field, Input } from "@/ui/field";
@@ -47,7 +55,9 @@ export function CreateTournamentForm() {
     }
   }
   const error = (path: string) => (submitted ? errors.get(path) : undefined);
-  const shortNames = uniqueShortNames(teams.map((t) => t.name || "?"));
+  // What each team will be called: its chosen name, or its players' names.
+  const resolvedNames = resolveTeamNames(input.teams);
+  const shortNames = uniqueShortNames(resolvedNames.map((n) => n || "?"));
 
   function updateTeam(key: number, patch: Partial<TeamDraft>) {
     setTeams((all) => all.map((t) => (t.key === key ? { ...t, ...patch } : t)));
@@ -105,7 +115,13 @@ export function CreateTournamentForm() {
       <Section
         number="02"
         title="Teams"
-        aside={`${teams.length} of ${MAX_TEAMS} · tap a tile to change its colour`}
+        aside={
+          <>
+            {teams.length} of {MAX_TEAMS} · tap a tile to change its colour.
+            <br />
+            Names are optional: a team without one goes by its players, like &ldquo;Alex &amp; Signe&rdquo;.
+          </>
+        }
       >
         <ul>
           <AnimatePresence initial={false}>
@@ -127,15 +143,19 @@ export function CreateTournamentForm() {
                     aria-label={`Change colour for team ${i + 1}`}
                   >
                     <Monogram
-                      team={{ name: team.name, shortName: team.name.trim() ? shortNames[i] : String(i + 1), color: team.color }}
+                      team={{
+                        name: resolvedNames[i],
+                        shortName: resolvedNames[i] ? shortNames[i] : String(i + 1),
+                        color: team.color,
+                      }}
                       size="md"
                     />
                   </button>
-                  <Field label={`Team ${i + 1}`} error={error(`teams.${i}.name`)}>
+                  <Field label={`Team ${i + 1} name`} error={error(`teams.${i}.name`)}>
                     <Input
                       value={team.name}
                       onChange={(e) => updateTeam(team.key, { name: e.target.value })}
-                      placeholder="Team name"
+                      placeholder={defaultTeamName([team.player1, team.player2]) || "Optional"}
                       maxLength={40}
                       invalid={Boolean(error(`teams.${i}.name`))}
                     />
@@ -213,7 +233,7 @@ export function CreateTournamentForm() {
       <Section number="04" title="Scorekeeper PIN">
         <Field
           label="4–8 digits"
-          hint="Share it only with the people who enter results. Everyone else can watch."
+          hint="Only the scorekeeper needs it, to revert edits and finish the tournament. Everyone can enter scores without it."
           error={error("pin")}
           className="max-w-xs"
         >
@@ -251,7 +271,17 @@ export function CreateTournamentForm() {
   );
 }
 
-function Section({ number, title, aside, children }: { number: string; title: string; aside?: string; children: ReactNode }) {
+function Section({
+  number,
+  title,
+  aside,
+  children,
+}: {
+  number: string;
+  title: string;
+  aside?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <section className="hairline grid-site gap-y-6 py-10 md:py-14">
       <div className="col-span-12 md:col-span-3">

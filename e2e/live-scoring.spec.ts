@@ -10,19 +10,20 @@ test.describe.configure({ mode: "serial" });
 async function createTournament(page: Page, name: string) {
   await page.goto("/t/new");
   await page.getByPlaceholder("e.g. Winter Cup 2026").fill(name);
-  const teamNames = page.getByPlaceholder("Team name", { exact: true });
   const players = page.getByPlaceholder("Name", { exact: true });
+  // The last team gets no name, so it goes by its players: "Gus & Hal".
   const teams = [
     ["Rod Rockets", "Ann", "Bo"],
     ["Goal Diggers", "Cy", "Di"],
     ["Spin City", "Ed", "Flo"],
-    ["Table Tamers", "Gus", "Hal"],
+    ["", "Gus", "Hal"],
   ];
   for (const [i, [team, p1, p2]] of teams.entries()) {
-    await teamNames.nth(i).fill(team);
+    if (team) await page.getByLabel(`Team ${i + 1} name`).fill(team);
     await players.nth(i * 2).fill(p1);
     await players.nth(i * 2 + 1).fill(p2);
   }
+  await expect(page.getByLabel("Team 4 name")).toHaveAttribute("placeholder", "Gus & Hal");
   await page.getByPlaceholder("••••").fill("2468");
   await page.getByRole("button", { name: "Create tournament" }).click();
   await page.waitForURL(/\/t\/[a-z0-9-]+\/admin$/);
@@ -100,7 +101,7 @@ test("changing a score needs a reason and a name, and shows as edited", async ({
 
   // Someone fixes it: the other team actually won.
   await (await openPlayedMatch(page)).getByRole("button", { name: "Change the score" }).click();
-  const sheet = await enterScore(page, /Goal Diggers|Spin City|Table Tamers/, 7);
+  const sheet = await enterScore(page, /Goal Diggers|Spin City|Gus & Hal/, 7);
   const save = sheet.getByRole("button", { name: "Save change" });
   await expect(save).toBeDisabled(); // no reason yet
   await sheet.getByRole("button", { name: "Wrong winner" }).click();
@@ -119,6 +120,30 @@ test("changing a score needs a reason and a name, and shows as edited", async ({
   await expect(details.getByText("Edited", { exact: true })).toBeVisible();
   await expect(details.getByText(/“Wrong winner”/)).toBeVisible();
   await expect(details.getByText(/by Cy \(Goal Diggers\)/)).toBeVisible();
+});
+
+test("a team without a name goes by its players, and can pick one", async ({ page }, testInfo) => {
+  const path = await createTournament(page, `E2E names ${testInfo.project.name} ${Date.now()}`);
+  await page.goto(path);
+  await expect(page.getByText("Gus & Hal").first()).toBeVisible();
+
+  // Picking your name offers (never forces) a team name when you don't have one yet.
+  await page.getByRole("button", { name: "Pick your name" }).first().click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("button", { name: "Gus", exact: true }).click();
+  await expect(sheet.getByText("Name your team?")).toBeVisible();
+  await sheet.getByLabel("Team name").fill("Table Tamers");
+  await sheet.getByRole("button", { name: "Save team name" }).click();
+
+  await expect(page.getByText("Your team is now called Table Tamers")).toBeVisible();
+  await expect(page.getByText("Playing as Gus")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Rename" })).toBeVisible();
+
+  // A team that already has a name isn't asked again.
+  await page.getByRole("button", { name: "Not you?" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Ann", exact: true }).click();
+  await expect(page.getByText("Name your team?")).toHaveCount(0);
+  await expect(page.getByText("Playing as Ann")).toBeVisible();
 });
 
 test("the API refuses anonymous changes and edits without a reason", async ({ request }) => {

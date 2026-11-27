@@ -11,6 +11,7 @@
  *   GET    /api/tournaments/:slug/history                     → AuditEvent[]
  *   PUT    /api/tournaments/:slug/matches/:id/result  RecordResult → TournamentSnapshot   (anyone, signed)
  *   DELETE /api/tournaments/:slug/matches/:id/result  ClearResult  → TournamentSnapshot   (anyone, signed)
+ *   PUT    /api/tournaments/:slug/teams/:id      RenameTeam   → TournamentSnapshot   (anyone, signed)
  *   POST   /api/tournaments/:slug/status     ChangeStatus     → TournamentSnapshot   (scorekeeper PIN)
  *   GET    /api/tournaments/:slug/session                     → { isAdmin }
  *   POST   /api/tournaments/:slug/session    Unlock           → { isAdmin: true }
@@ -21,6 +22,7 @@
  * a spoofed event can never change a score.
  */
 import { z } from "zod";
+import { resolveTeamNames } from "@/domain/teams";
 
 export const MAX_TEAMS = 8;
 export const MIN_TEAMS = 2;
@@ -47,6 +49,16 @@ export const RecordResultSchema = z.object({
 });
 export type RecordResultInput = z.infer<typeof RecordResultSchema>;
 
+/**
+ * Give a team a name — or an empty name to go back to its players' names.
+ * Open to everyone, like scores, and signed like scores.
+ */
+export const RenameTeamSchema = z.object({
+  name: z.string().trim().max(40, "Keep it under 40 characters"),
+  actor: signedBy,
+});
+export type RenameTeamInput = z.infer<typeof RenameTeamSchema>;
+
 export const ClearResultSchema = z.object({
   expectedVersion: z.number().int().min(1),
   reason: reason.min(1, "Say why you're removing it"),
@@ -66,7 +78,8 @@ export const UnlockSchema = z.object({
 });
 
 export const CreateTeamSchema = z.object({
-  name,
+  /** Optional: a team without a name is called after its players ("Alex & Signe"). */
+  name: z.string().trim().max(40, "Keep it under 40 characters"),
   members: z.array(z.string().trim().min(1).max(40)).min(1, "Add at least one player").max(2),
   color: z.enum(["green", "yellow", "orange", "coral", "pink", "lavender", "sky", "mint"]),
 });
@@ -82,7 +95,8 @@ export const CreateTournamentSchema = z
     teams: z.array(CreateTeamSchema).min(MIN_TEAMS).max(MAX_TEAMS),
   })
   .superRefine((value, ctx) => {
-    const teamNames = value.teams.map((t) => t.name.toLowerCase());
+    // Compare the names teams will actually get, players' names included.
+    const teamNames = resolveTeamNames(value.teams).map((n) => n.toLowerCase());
     teamNames.forEach((n, i) => {
       if (teamNames.indexOf(n) !== i) {
         ctx.addIssue({ code: "custom", path: ["teams", i, "name"], message: "Team names must be unique" });

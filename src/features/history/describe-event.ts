@@ -14,6 +14,8 @@ export function describeEvent(event: AuditEvent, snapshot: TournamentSnapshot): 
       return { title: `Score edited · ${fixture} ${score(event.after)}`, detail: `Was ${score(event.before)}` };
     case "cleared":
       return { title: `Result removed · ${fixture}`, detail: `Was ${score(event.before)}` };
+    case "renamed":
+      return { title: `Team renamed · ${event.reason ?? ""}`, detail: null };
     case "finished":
       return { title: "Tournament finished — results locked", detail: null };
     case "reopened":
