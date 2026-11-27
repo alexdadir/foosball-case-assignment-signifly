@@ -37,8 +37,9 @@ export type TournamentService = ReturnType<typeof createTournamentService>;
 /**
  * Use-cases. This is where the rules that keep scores trustworthy live:
  * the server validates every write against the domain, standings are never
- * accepted from clients, every change is audited, and finished tournaments
- * are read-only. Framework-free so it is easy to test and to port.
+ * accepted from clients, every change is signed and audited, changing a
+ * score needs a reason, and finished tournaments are read-only.
+ * Framework-free so it is easy to test and to port.
  */
 export function createTournamentService({ repo, publisher, now = () => new Date(), newId = randomUUID }: ServiceDeps) {
   async function getSnapshot(slug: string): Promise<TournamentSnapshot> {
@@ -114,6 +115,9 @@ export function createTournamentService({ repo, publisher, now = () => new Date(
       const invalid = validateScore(input.homeScore, input.awayScore, snapshot.tournament.format);
       if (invalid) throw new AppError("validation", invalid.message, invalid);
       requireVersion(match.version, input.expectedVersion);
+      if (match.result && !input.reason) {
+        throw new AppError("validation", "Say why you're changing the score — it's shown in the history.");
+      }
 
       const result = {
         homeScore: input.homeScore,

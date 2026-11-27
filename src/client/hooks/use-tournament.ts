@@ -44,8 +44,9 @@ export function useTournament(slug: string, initialData: TournamentSnapshot) {
         if (!current || event.version > current.tournament.version) refresh();
       },
       (status) => {
-        // Coming back from a drop: we may have missed events, so resync.
-        if (status === "live" && previous.current !== "live" && previous.current !== "connecting") refresh();
+        // Whenever we (re)connect we may have missed events — while the page
+        // was loading, or during a drop — so resync once.
+        if (status === "live" && previous.current !== "live") refresh();
         previous.current = status;
         setConnection(status);
       },

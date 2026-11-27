@@ -25,6 +25,13 @@ export function progress(matches: Match[]) {
   return { played, total: matches.length, ratio: matches.length ? played / matches.length : 0 };
 }
 
+/** Upcoming matches for one team, in play order, with how many matches are ahead of each. */
+export function teamQueue(matches: Match[], teamId: string): Array<{ match: Match; ahead: number }> {
+  return upcomingMatches(matches)
+    .map((match, ahead) => ({ match, ahead }))
+    .filter(({ match }) => match.homeTeamId === teamId || match.awayTeamId === teamId);
+}
+
 /**
  * True when the leader can no longer be caught on points, even if every
  * other team wins all of its remaining matches.

@@ -65,7 +65,7 @@ function EventRow({ event, snapshot, index }: { event: AuditEvent; snapshot: Tou
           </p>
         ) : null}
         <p className="mt-1 t-small text-muted">
-          <RelativeTime iso={event.at} /> · {signature(event)}
+          <RelativeTime iso={event.at} /> · {signature(event, snapshot)}
         </p>
       </div>
     </li>

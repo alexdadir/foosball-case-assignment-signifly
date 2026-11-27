@@ -1,7 +1,7 @@
 "use client";
 
 import type { TournamentView } from "@/client/hooks/use-tournament-view";
-import { playedMatches, upcomingMatches, winnerId, type Match } from "@/domain";
+import { involves, playedMatches, upcomingMatches, winnerId, type Match } from "@/domain";
 import { buttonClasses } from "@/ui/button";
 import { cn } from "@/ui/cn";
 import { RelativeTime } from "@/ui/relative-time";
@@ -10,11 +10,15 @@ import { TeamLabel } from "../teams/team-label";
 export function MatchList({
   view,
   canEdit,
+  myTeamId = null,
   onSelect,
   onEnterResult,
 }: {
   view: TournamentView;
+  /** Scorekeeper mode: every match gets an enter / edit button. */
   canEdit: boolean;
+  /** The viewer's team: their own upcoming matches get an "Enter score" button. */
+  myTeamId?: string | null;
   onSelect: (match: Match) => void;
   onEnterResult: (match: Match) => void;
 }) {
@@ -39,7 +43,7 @@ export function MatchList({
                   match={match}
                   view={view}
                   isNext={match.id === view.next?.id}
-                  canEdit={canEdit}
+                  canEdit={canEdit || Boolean(myTeamId && involves(match, myTeamId))}
                   onSelect={onSelect}
                   onEnterResult={onEnterResult}
                 />
@@ -145,7 +149,7 @@ function MatchRow({
                 className: cn(match.result && "text-muted"),
               })}
             >
-              {match.result ? "Edit" : "Enter result"}
+              {match.result ? "Edit" : "Enter score"}
             </button>
           ) : null}
         </div>

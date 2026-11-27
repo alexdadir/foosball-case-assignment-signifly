@@ -44,7 +44,7 @@ const BRIEF_TEAMS: SeedTeam[] = [
 const SCOREKEEPERS = [
   { actor: "Freja", device: "iPhone · Safari" },
   { actor: "Oscar", device: "Android phone · Chrome" },
-  { actor: null, device: "Mac · Chrome" },
+  { actor: "Liv", device: "Mac · Chrome" },
 ];
 
 /** Deterministic PRNG so the demo looks the same on every boot. */
@@ -134,7 +134,7 @@ function buildTournament(opts: {
       type: "corrected",
       before: swapped,
       after: original,
-      reason: "Scores were entered the wrong way round",
+      reason: "Wrong winner",
       actor: "Ida",
       device: "iPhone · Safari",
       at: new Date(new Date(original.playedAt).getTime() + 4 * 60 * 1000).toISOString(),

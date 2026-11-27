@@ -9,19 +9,19 @@ import { formatDateTime } from "@/ui/relative-time";
 import { Sheet } from "@/ui/sheet";
 import { ActivityLog } from "../history/activity-log";
 
+/** One match: the score, who played, and every change ever made to it. */
 export function MatchDetailSheet({
   match,
   view,
   slug,
-  canEdit,
   onClose,
   onEdit,
 }: {
   match: Match | null;
   view: TournamentView;
   slug: string;
-  canEdit: boolean;
   onClose: () => void;
+  /** Enter or change the score. */
   onEdit: (match: Match) => void;
 }) {
   // Always show the freshest version of the match (it may change while open).
@@ -61,16 +61,32 @@ export function MatchDetailSheet({
           </div>
 
           <p className="text-center t-small text-muted">
-            {current.result
-              ? `Played ${formatDateTime(current.result.playedAt)}${current.editCount ? ` · corrected ${current.editCount}×` : ""}`
-              : current.id === view.next?.id
-                ? "Next up on the table"
-                : "Not played yet"}
+            {current.result ? (
+              <>
+                Played {formatDateTime(current.result.playedAt)}
+                {current.editCount ? (
+                  <>
+                    {" · "}
+                    <span className="text-fg">Edited</span> {current.editCount === 1 ? "once" : `${current.editCount}×`},
+                    see the history below
+                  </>
+                ) : null}
+              </>
+            ) : current.id === view.next?.id ? (
+              "Next up on the table"
+            ) : (
+              "Not played yet"
+            )}
           </p>
 
-          {canEdit && !view.isFinished ? (
-            <Button className="w-full" size="lg" onClick={() => onEdit(current)}>
-              {current.result ? "Correct result" : "Enter result"}
+          {!view.isFinished ? (
+            <Button
+              className="w-full"
+              size="lg"
+              variant={current.result ? "outline" : "primary"}
+              onClick={() => onEdit(current)}
+            >
+              {current.result ? "Change the score" : "Enter the score"}
             </Button>
           ) : null}
 

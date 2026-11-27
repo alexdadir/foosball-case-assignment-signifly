@@ -9,9 +9,9 @@
  *   POST   /api/tournaments                  CreateTournament → { slug }
  *   GET    /api/tournaments/:slug                             → TournamentSnapshot
  *   GET    /api/tournaments/:slug/history                     → AuditEvent[]
- *   PUT    /api/tournaments/:slug/matches/:id/result  RecordResult → TournamentSnapshot
- *   DELETE /api/tournaments/:slug/matches/:id/result  ClearResult  → TournamentSnapshot
- *   POST   /api/tournaments/:slug/status     ChangeStatus     → TournamentSnapshot
+ *   PUT    /api/tournaments/:slug/matches/:id/result  RecordResult → TournamentSnapshot   (anyone, signed)
+ *   DELETE /api/tournaments/:slug/matches/:id/result  ClearResult  → TournamentSnapshot   (anyone, signed)
+ *   POST   /api/tournaments/:slug/status     ChangeStatus     → TournamentSnapshot   (scorekeeper PIN)
  *   GET    /api/tournaments/:slug/session                     → { isAdmin }
  *   POST   /api/tournaments/:slug/session    Unlock           → { isAdmin: true }
  *   DELETE /api/tournaments/:slug/session                     → { isAdmin: false }
@@ -27,21 +27,30 @@ export const MIN_TEAMS = 2;
 
 const name = z.string().trim().min(1, "Required").max(40, "Keep it under 40 characters");
 const actor = z.string().trim().max(40).optional();
+/** Score changes are open to everyone, but never anonymous. */
+const signedBy = z.string().trim().min(1, "Add your name").max(40, "Keep it under 40 characters");
+const reason = z.string().trim().max(140);
 
+/**
+ * Enter or change a match result. Anyone can do it; what keeps it honest is
+ * that it's never silent: every change is signed, changing an existing score
+ * needs a reason (checked by the use-case), and it all lands in the public
+ * history and on every screen.
+ */
 export const RecordResultSchema = z.object({
   homeScore: z.number().int().min(0),
   awayScore: z.number().int().min(0),
   /** Version the client based its edit on — rejects silent overwrites. */
   expectedVersion: z.number().int().min(1),
-  reason: z.string().trim().max(140).optional(),
-  actor,
+  reason: reason.optional(),
+  actor: signedBy,
 });
 export type RecordResultInput = z.infer<typeof RecordResultSchema>;
 
 export const ClearResultSchema = z.object({
   expectedVersion: z.number().int().min(1),
-  reason: z.string().trim().max(140).optional(),
-  actor,
+  reason: reason.min(1, "Say why you're removing it"),
+  actor: signedBy,
 });
 export type ClearResultInput = z.infer<typeof ClearResultSchema>;
 

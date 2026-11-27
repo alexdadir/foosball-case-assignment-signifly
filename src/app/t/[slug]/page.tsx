@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { Suspense } from "react";
-import { SiteFooter } from "@/features/chrome/site-footer";
+import { parsePlayerChoice, playerCookie } from "@/client/player-cookie";
 import { SiteHeader } from "@/features/chrome/site-header";
 import { TournamentApp } from "@/features/tournament/tournament-app";
 import { TournamentSkeleton } from "@/features/tournament/tournament-skeleton";
@@ -21,13 +22,18 @@ export default function TournamentPage({ params }: PageProps<"/t/[slug]">) {
           <Tournament params={params} />
         </Suspense>
       </main>
-      <SiteFooter />
     </>
   );
 }
 
 async function Tournament({ params }: Pick<PageProps<"/t/[slug]">, "params">) {
   const { slug } = await params;
-  const snapshot = await loadSnapshot(slug);
-  return <TournamentApp initialSnapshot={snapshot} mode="public" />;
+  const [snapshot, jar] = await Promise.all([loadSnapshot(slug), cookies()]);
+  return (
+    <TournamentApp
+      initialSnapshot={snapshot}
+      mode="public"
+      initialPlayer={parsePlayerChoice(jar.get(playerCookie(slug))?.value)}
+    />
+  );
 }

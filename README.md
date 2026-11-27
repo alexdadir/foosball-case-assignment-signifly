@@ -1,6 +1,6 @@
 # Signifly Foosball
 
-A live scoreboard for the office foosball league: a round-robin results grid, a leaderboard that sorts itself, an info-screen mode for the TVs, and a two-tap score entry flow for the scorekeeper. Every open screen updates the moment a result is saved.
+A live scoreboard for the office foosball league. Players enter scores from their phone in two taps, and every open screen updates the moment a result lands: a round-robin results grid, a leaderboard that sorts itself, and an info-screen mode for the TVs. Anyone can fix a score, but never silently.
 
 > Case assignment for the Senior Software Engineer role at Signifly.
 > Planning notes and the full reasoning behind each decision are in [`docs/STRATEGY.md`](docs/STRATEGY.md).
@@ -24,21 +24,33 @@ Open http://localhost:3000. No setup is needed: without a database the app runs 
 
 | Page | What to look at |
 |---|---|
-| `/` | All tournaments, live and finished |
-| `/t/autumn-cup-2026` | 8 teams, 17 of 28 matches played, a four-way tie on points (hover the rank to see how it was broken), one corrected result (yellow dot) |
-| `/t/autumn-cup-2026/screen` | Info-screen mode for the TVs. Open it next to the admin page. |
-| `/t/autumn-cup-2026/admin` | Scorekeeper mode. **Demo PIN: `1234`** |
+| `/` | **The dashboard** for the tournament you looked at last (the most active one on a first visit): pick your name, then enter a score, see your next match and the standings |
+| `/t/autumn-cup-2026` | 8 teams, 17 of 28 played, a four-way tie on points (hover the rank to see how it was broken), one edited result (yellow dot) |
+| `/t/autumn-cup-2026/admin` | Scorekeeper mode. **Demo PIN: `1234`**. Recent edits with one-tap revert, finish the tournament |
+| `/t/autumn-cup-2026/screen` | Info-screen mode for the TVs. Open it next to the dashboard. |
 | `/t/friday-bar-showdown` | The brief's 3 teams with nothing played yet: the empty state |
 | `/t/summer-slam-2026` | A finished tournament, with champions shown and results locked |
+| `/tournaments` | Every tournament, live and finished (also one tap away from the tournament name) |
 | `/t/new` | Create a tournament with 2–8 teams |
 
-**The demo moment:** put `/screen` on a big display, open `/admin` on your phone (or scan the QR code on the screen and add `/admin`), and enter a result. On the TV:
+**The demo moment:** put `/screen` on a big display. On your phone, scan the QR code, pick your name and enter a score. On the TV:
 - a banner announces the result,
 - the cell flashes,
 - rows slide to their new ranks,
 - points roll to their new values.
 
+Then change the score from another phone: it asks for a reason and a name, the TV says "Result edited", and the who and why appear in the match history.
+
 ## Features
+
+### Players (phone)
+The dashboard is built around the three things a player comes for: **enter a score, find their next match, see the standings.**
+- **"Who are you?"** Pick your name from the roster. There's no account or password; it just personalises the page, prefills your name when you enter a score, and is remembered on that phone.
+- **Your next match:** the opponent, how many matches are ahead of yours on the table, and a big **Enter score** button. If you played out of order, you can enter any of your other matches.
+- **Two-tap entry.** Since it's first to 10, you tap the winner, then the loser's goals. Impossible scores (10–10, 7–3) can't be entered. The confirmation names the winner in words, which catches swapped teams.
+- **Fixing a score** works the same way, plus a reason (*Wrong winner*, *Wrong goal count* or *Other*) and your name. Entered on the wrong match? Remove it, with your name.
+- **Your team is highlighted** in the standings. On phones, a sticky button keeps the next action in reach once you scroll down.
+- **Several tournaments at once:** tap the tournament name to switch.
 
 ### Spectators (TV and phone)
 - **Leaderboard:**
@@ -48,45 +60,45 @@ Open http://localhost:3000. No setup is needed: without a database the app runs 
   - The leader is marked.
 - **Results grid** (as in the brief):
   - Each cell shows the row team's score first. Wins are filled.
-  - The next match pulses.
-  - Hovering a cell highlights its row and column.
-  - Corrected results are marked with a yellow dot.
-- **Matches list:** upcoming matches in play order, then played matches newest first.
+  - A yellow dot marks an edited score.
+  - The next match pulses. Hovering a cell highlights its row and column.
+- **Matches list:** upcoming matches in play order, then played matches newest first, with "Edited" where it applies.
+- **Match details:** the score and the match's full history: who entered it, who changed it, from what and why.
 - **Team details:** players and every match the team has played or has left.
-- **Public history:** every change, with who made it, from what device, and the reason given.
+- **Public history:** every change, with name, team, device and reason.
 - **Screen mode:**
   - Dark theme, readable from 3–5 metres, no scrolling.
   - Clock, connection status and "Next up" / "Latest result" bars.
-  - A QR code that opens the phone view.
-  - A banner when a new result lands.
-  - Keeps the TV awake (Screen Wake Lock), hides the cursor and reconnects automatically.
+  - A QR code that takes players straight to entering a score.
+  - A banner when a score lands, or "Result edited" when one changes. The TV never shows names or reasons; those live in the history on phones.
+  - Keeps the TV awake (Screen Wake Lock), hides the cursor and reconnects automatically (and resyncs on every reconnect).
 
-### Scorekeepers
-- **Two-tap entry.** Since it's first to 10, the scorekeeper taps the winner, then the loser's goals. Impossible scores (10–10, 7–3) can't be entered.
-- **Confirmation in words**: "Dark Mode win 10–6 against Kerning Kings". This catches swapped teams, the most common mistake.
-- **10-second undo** after every save.
-- **Corrections** ask for an optional reason, which appears in the public history.
+### Scorekeeper
+- **Oversight, not typing:** a feed of recent edits (what changed, from what, why, by whom), each with a one-tap **Revert** on the latest change to a match.
+- **10-second undo** after every save, for everyone.
 - **Finish tournament** locks every result. It can be reopened, and that is logged too.
 - **Create a tournament** with 2–8 teams, one or two players each, and a colour per team. Choose the target score and whether each pair plays once or twice (home and away).
 
 ## Keeping scores honest without user accounts
 
-The brief rules out users and passwords but asks that scores aren't easy to manipulate. The approach is to make manipulation **hard, visible and reversible**:
+The brief rules out users and passwords, but asks that the UI doesn't make manipulating scores *too easy*. Without logins, any rule that depends on *who* someone is, such as "only the other team can confirm", is theatre: anyone can pick any name. So we don't pretend. We rely on the one thing that works among colleagues:
 
-1. **Spectator views are read-only.** They contain no edit controls at all.
-2. **Each tournament has a scorekeeper PIN.**
-   - The PIN is hashed with scrypt.
-   - Entering it sets a signed, httpOnly cookie scoped to that one tournament.
-   - Repeated wrong guesses are rate-limited.
-3. **The server is the authority.**
-   - Every write is validated against the foosball rules.
-   - Clients never send standings; they are always calculated on the server and in the browser from the stored results.
-4. **Optimistic concurrency.** If two scorekeepers edit the same match, the second gets a "this was just updated" message rather than silently overwriting the first.
-5. **Append-only, public audit log.** Every record, correction, clearing, finish and reopen is stored with the old and new values, a timestamp, an optional name and reason, and a coarse device label such as "iPhone · Safari".
-6. **Finished tournaments are locked.**
+> **Anyone can fix a score. Nobody can do it silently.**
+
+1. **Every change is signed.** Entering a score needs a name (prefilled from "Who are you?"). The server refuses unsigned changes.
+2. **Changing or removing a score needs a reason.** You pick *Wrong winner*, *Wrong goal count* or *Other* (a few words). The server refuses a change without one. The last step says plainly: *"Everyone will see this change, with your name and reason."*
+3. **Every change is visible.** The score is marked **Edited** on the grid, in the match list and on the TV ("Result edited"). The full story (was 10–7, now 7–10, by Freja, "Wrong winner", iPhone · Safari) is in the public, append-only history.
+4. **Every change is reversible.** Anyone gets a 10-second undo. The scorekeeper (PIN) sees every edit as it happens and can revert it in one tap.
+5. **The server is the authority.**
+   - Every write is validated against the foosball rules, so impossible scores can't be saved.
+   - Clients never send standings; they are always calculated from the stored results.
+   - Optimistic concurrency: if two people change the same match at once, the second gets "this was just changed" instead of silently overwriting.
+6. **Finished tournaments are locked.** Only the scorekeeper's PIN can finish or reopen. The PIN is hashed with scrypt, swapped for a signed httpOnly cookie, and repeated wrong guesses are rate-limited.
 7. **Supabase specifics:**
    - Row Level Security is on with no policies, so the public anon key can't touch the tables.
    - Live-update messages carry only `{ slug, version }`. A spoofed message can at most trigger a harmless refetch.
+
+**Why that's enough.** To cheat, you'd have to change a score, give a reason, sign it with a name, and watch "Result edited" appear on the office TV, while the scorekeeper can put it back in one tap. That's not *impossible*, but it's far from *easy*, and it's a public act. The honest path stays two taps. We tried stricter models (both teams confirm, correction windows, locks). They added friction to every match without adding real proof, because there are no accounts.
 
 ## Architecture
 
@@ -123,7 +135,7 @@ src/
   contracts/     Zod schemas + API contract shared by server and client
   server/        use-cases, repositories, realtime publisher, PIN sessions, seed data
   client/        API client, realtime transports, query hooks
-  features/      leaderboard, matrix, matches, teams, score-entry, screen, admin, create, history
+  features/      player, leaderboard, matrix, matches, teams, score-entry, screen, admin, create, history
   ui/            design-system primitives (Button, Monogram, Sheet, Tabs, Toast, NumberRoll, …)
   app/           routes only, kept thin
 e2e/             Playwright: live scoring across two browsers, access control
@@ -156,19 +168,16 @@ The tokens come from signifly.com's production CSS. Details are in [`docs/STRATE
 ## Tests
 
 ```bash
-pnpm test        # Vitest: domain rules + use-cases (39 tests)
+pnpm test        # Vitest: domain rules + use-cases (43 tests)
 pnpm test:e2e    # Playwright on desktop + phone (uses your installed Chrome)
 pnpm typecheck && pnpm lint
 ```
 
-**The end-to-end suite:**
-1. Creates a tournament.
-2. Opens screen mode in a second, independent browser.
-3. Enters a result with the two-tap flow.
-4. Checks the screen updates without a reload.
-5. Undoes the result and checks it disappears everywhere.
-
-It also checks that spectators get a `401` and that a wrong PIN is rejected.
+**The end-to-end suite** (desktop and phone):
+1. A player picks their name and enters a score; a separate TV browser shows it without a reload; Undo removes it everywhere.
+2. Changing a score can't be saved without a reason and a name; the TV says "Result edited" (and nothing about who or why); the match history shows the reason and the name.
+3. The API refuses an anonymous change (`422`) and a change without a reason (`422`).
+4. The scorekeeper page asks for the PIN and rejects a wrong one.
 
 ## Deploying (Vercel + Supabase)
 
@@ -188,11 +197,11 @@ Serverless functions don't share memory, so production needs Postgres and Supaba
    - Add `DATABASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SESSION_SECRET` (generate with `openssl rand -base64 32`).
    - Deploy.
 
-The footer of every page shows which storage and live-update mode is active.
 
 ## What I'd do next
 
-- **Both teams confirm a result** from their phones before it counts, as an alternative to a single scorekeeper.
+- **Real identity without passwords:** Slack sign-in, so the name on an edit is a fact instead of a claim.
+- **Tell the people affected:** a Slack DM to both teams when one of their scores is edited.
 - **All-time player stats and an Elo rating** across tournaments, since players change teams.
 - **Notifications:** a Slack post for every result and for every correction.
 - **Kiosk mode:** a PWA install for the TVs and an automatic reload after each deploy.

@@ -2,7 +2,7 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 
-const KEY = "foosball:scorekeeper";
+const KEY = "foosball:signed-name";
 const listeners = new Set<() => void>();
 
 function read(): string {
@@ -14,10 +14,11 @@ function read(): string {
 }
 
 /**
- * Optional name the scorekeeper signs their entries with. Not authentication —
- * just accountability that shows up in the public history.
+ * The name this person last signed a score change with, remembered on the
+ * device so they don't retype it. Not authentication — accountability that
+ * shows up in the public history.
  */
-export function useScorekeeperName() {
+export function useSignedName() {
   const name = useSyncExternalStore(
     (cb) => {
       listeners.add(cb);

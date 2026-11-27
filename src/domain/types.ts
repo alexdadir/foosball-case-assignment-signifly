@@ -87,7 +87,10 @@ export type AuditEvent = {
   before: MatchResult | null;
   after: MatchResult | null;
   reason: string | null;
-  /** Free-text name the scorekeeper chose to sign with (not authenticated). */
+  /**
+   * The name the person signed the change with. Required for every score
+   * change; not authenticated — the deterrent is that it's public.
+   */
   actor: string | null;
   /** Coarse device label derived from the user agent, e.g. "iPhone · Safari". */
   device: string | null;

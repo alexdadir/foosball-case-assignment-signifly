@@ -146,9 +146,9 @@ function BottomBar({ view }: { view: TournamentView }) {
       </div>
       <div className="col-span-2 flex items-end justify-end gap-3">
         <p className="text-right t-small text-muted">
-          Follow on
+          Played? Scan to
           <br />
-          your phone
+          report your score
         </p>
         <div className="rounded-xs bg-white p-1.5">
           {url ? <QRCodeSVG value={url} size={96} className="size-[4.5rem]" /> : <div className="size-[4.5rem]" />}
@@ -174,7 +174,8 @@ function Announcement({ match, view }: { match: Match; view: TournamentView }) {
       className="fixed inset-x-[3vw] bottom-[3vh] z-20 flex items-center justify-between gap-8 rounded-xs bg-signal-green px-[2.5rem] py-[1.75rem] text-black"
     >
       <div>
-        <p className="t-regular opacity-70">{match.editCount > 0 ? "Result corrected" : "New result"}</p>
+        {/* Just "edited" on the TV — who changed it and why lives in the history on phones. */}
+        <p className="t-regular opacity-70">{match.editCount > 0 ? "Result edited" : "New result"}</p>
         <p className="t-h3">{winner.name} win</p>
       </div>
       <div className="flex items-center gap-5 t-h3 tabular">
@@ -186,16 +187,18 @@ function Announcement({ match, view }: { match: Match; view: TournamentView }) {
   );
 }
 
-/** Watches for result changes that arrive while the screen is open. */
+/** Watches for scores that change while the screen is open (keyed on the score itself). */
 function useResultAnnouncement(view: TournamentView) {
-  const [seen, setSeen] = useState(() => new Map(view.matches.map((m) => [m.id, m.version])));
+  const scoreKey = (m: Match) => (m.result ? `${m.result.homeScore}-${m.result.awayScore}` : "");
+  const [seen, setSeen] = useState(() => new Map(view.matches.map((m) => [m.id, scoreKey(m)])));
   const [current, setCurrent] = useState<Match | null>(null);
 
-  const changed = view.matches.find((m) => m.result && m.version > (seen.get(m.id) ?? 0));
-  if (changed) {
+  const changed = view.matches.find((m) => m.result && scoreKey(m) !== (seen.get(m.id) ?? ""));
+  const anyChange = view.matches.some((m) => scoreKey(m) !== (seen.get(m.id) ?? ""));
+  if (anyChange) {
     // Adjusting state during render on purpose (React's "storing info from previous renders" pattern).
-    setSeen(new Map(view.matches.map((m) => [m.id, m.version])));
-    setCurrent(changed);
+    setSeen(new Map(view.matches.map((m) => [m.id, scoreKey(m)])));
+    if (changed) setCurrent(changed);
   }
 
   useEffect(() => {

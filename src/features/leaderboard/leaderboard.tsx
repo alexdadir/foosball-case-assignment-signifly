@@ -31,10 +31,13 @@ export function Leaderboard({
   view,
   variant = "default",
   onTeamClick,
+  highlightTeamId,
 }: {
   view: TournamentView;
   variant?: Variant;
   onTeamClick?: (team: Team) => void;
+  /** The viewer's own team, picked out so they find themselves at a glance. */
+  highlightTeamId?: string | null;
 }) {
   const { standings, movement, progress, teamsById, next } = view;
   const nobodyPlayed = progress.played === 0;
@@ -69,6 +72,7 @@ export function Leaderboard({
               full ? "py-[0.55rem]" : "py-3",
               columns[variant],
               onTeamClick && "group cursor-pointer",
+              row.team.id === highlightTeamId && "-mx-2 rounded-xs bg-surface px-2",
             )}
             style={{ ["--i" as string]: index }}
             onClick={onTeamClick ? () => onTeamClick(row.team) : undefined}
@@ -84,7 +88,12 @@ export function Leaderboard({
                   className="block w-full min-w-0 text-left"
                   aria-label={`${row.team.name} — team details`}
                 >
-                  <TeamLabel team={row.team} size={full ? "md" : "sm"} nameClassName="hover-line w-fit max-w-full" />
+                  <TeamLabel
+                    team={row.team}
+                    size={full ? "md" : "sm"}
+                    nameClassName="hover-line w-fit max-w-full"
+                    suffix={row.team.id === highlightTeamId ? "You" : undefined}
+                  />
                 </button>
               ) : (
                 <TeamLabel team={row.team} size={full ? "md" : "sm"} />

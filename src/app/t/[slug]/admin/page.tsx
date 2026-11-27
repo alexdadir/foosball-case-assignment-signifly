@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { SiteFooter } from "@/features/chrome/site-footer";
 import { SiteHeader } from "@/features/chrome/site-header";
 import { TournamentApp } from "@/features/tournament/tournament-app";
 import { TournamentSkeleton } from "@/features/tournament/tournament-skeleton";
@@ -22,7 +21,6 @@ export default function AdminPage({ params }: PageProps<"/t/[slug]/admin">) {
           <Admin params={params} />
         </Suspense>
       </main>
-      <SiteFooter />
     </>
   );
 }

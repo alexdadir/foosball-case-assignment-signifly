@@ -11,6 +11,7 @@ export function TeamLabel({
   dim = false,
   className,
   nameClassName,
+  suffix,
 }: {
   team: Team;
   size?: "xs" | "sm" | "md" | "lg";
@@ -19,12 +20,21 @@ export function TeamLabel({
   dim?: boolean;
   className?: string;
   nameClassName?: string;
+  /** A small label after the name, e.g. "You". */
+  suffix?: string;
 }) {
   return (
     <span className={cn("flex min-w-0 items-center gap-3", reverse && "flex-row-reverse text-right", className)}>
       <Monogram team={team} size={size} />
       <span className="min-w-0">
-        <span className={cn("block truncate", dim && "text-muted", nameClassName)}>{team.name}</span>
+        {suffix ? (
+          <span className="flex min-w-0 items-baseline gap-2">
+            <span className={cn("block truncate", dim && "text-muted", nameClassName)}>{team.name}</span>
+            <span className="shrink-0 t-small text-muted">{suffix}</span>
+          </span>
+        ) : (
+          <span className={cn("block truncate", dim && "text-muted", nameClassName)}>{team.name}</span>
+        )}
         {showMembers ? <span className="block truncate t-small text-muted">{membersLabel(team)}</span> : null}
       </span>
     </span>

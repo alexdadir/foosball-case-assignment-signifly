@@ -64,8 +64,8 @@ We support both through a tournament setting, `legs: 1 | 2`. The default is 1: 8
 | Persona | Context | Needs |
 |---|---|---|
 | **Spectator** | TV by the table or in the lunch area. Seen from 3–5 m away, no interaction, runs for days. | Who's leading, latest result, next match. Readable at a glance. Never stale. |
-| **Player** | Phone, on the go. | "Where do we stand?", "Who do we play next?", "Who's on that team?" |
-| **Admin / scorekeeper** | Phone at the table, right after a match. Sometimes a laptop. | Enter a result in seconds. Fix mistakes. Set up a tournament. |
+| **Player** | Phone, at the table right after a match, or on the go. | **Enter our score** in seconds. Fix it if we got it wrong. "Who do we play next, and when?" "Where do we stand?" |
+| **Admin / scorekeeper** | Phone or laptop, now and then. | Keep an eye on edits and revert anything fishy. Set up and finish a tournament. |
 
 ---
 
@@ -73,9 +73,10 @@ We support both through a tournament setting, `legs: 1 | 2`. The default is 1: 8
 
 | Route | Purpose |
 |---|---|
-| `/` | Tournament index: live, upcoming and finished tournaments, plus "New tournament". |
+| `/` | **The dashboard** of the tournament you looked at last (or the most active one). Not a landing page: the first screen is *report a score · your next match · standings*. |
+| `/tournaments` | All tournaments, live and finished. Also one tap away from the tournament name (switcher). |
 | `/t/new` | Create-tournament flow: name → teams (2–8) → format → generate fixtures → share links. |
-| `/t/[slug]` | **Public view.** Desktop shows standings and matrix side by side. Mobile uses tabs: *Standings · Matches · Grid · Teams*. |
+| `/t/[slug]` | **The same dashboard** for a specific tournament (shareable link). Top: *you* (waiting for you, your next match) and *on the table*. Then standings and grid; mobile tabs: *Standings · Matches · Grid · Teams · History*. |
 | `/t/[slug]/screen` | **Info-screen mode.** Dark theme, full screen, no chrome, everything visible without scrolling. |
 | `/t/[slug]/admin` | **Admin console.** Score entry, corrections, teams, settings, audit history. Needs the tournament PIN. |
 | `/t/[slug]/matches/[id]` | Deep link to a single match: result, history, and edits. |
@@ -108,14 +109,24 @@ We support both through a tournament setting, `legs: 1 | 2`. The default is 1: 8
 
 ## 4. Key UX decisions
 
+### The dashboard is the homepage
+
+The first version opened on a marketing-style hero ("Settle it on the table") and a list of tournaments. Nobody visits a foosball scoreboard to read a tagline: they come right after a match, phone in hand. So the homepage *is* the dashboard, built around three jobs, in this order:
+
+1. **Enter a score.** **Your next match** with a big **Enter score** button, right at the top.
+2. **Find your next match.** The opponent, their players, and how many matches are ahead of yours on the table ("2 matches before yours").
+3. **See the standings**, with your team highlighted.
+
+"Who are you?" is a one-tap name pick from the roster, remembered on the phone (a cookie, so the server renders the personalised page on first paint, with no flash). It also prefills the name every score change is signed with. Watching without playing is a first-class choice. On phones, a sticky button keeps the next action in reach once the panel scrolls away.
+
 ### Score entry in two taps
 
-Since the game is first to 10, the winner's score is always 10. The admin only needs to enter **who won** and **the loser's goals**:
+Since the game is first to 10, the winner's score is always 10. Anyone only needs to enter **who won** and **the loser's goals**:
 
-1. "Next up" is pre-selected. The admin can pick any other match.
+1. Your next match is pre-selected. You can pick any other match of yours.
 2. **Tap the winning team.** Its score is set to 10.
 3. **Tap the loser's score** on a 0–9 grid.
-4. **Confirmation sheet:** "**Pixel Pushers win 10–7** against Merge Conflicts", in team colours, with a *Save* button.
+4. **Confirmation sheet:** "**Pixel Pushers win 10–7** against Merge Conflicts", in team colours, with the name it's signed with (prefilled) and a *Save* button. Changing an existing score also asks *what was wrong?* (*Wrong winner* / *Wrong goal count* / *Other*) and says that everyone will see the change.
 5. A toast appears: "Result saved · **Undo**", with a 10-second countdown bar.
 
 This makes invalid scores impossible to enter, rather than catching them afterwards. The confirmation states the winner in words, which catches swapped teams, the most common mistake.
@@ -146,7 +157,7 @@ This makes invalid scores impossible to enter, rather than catching them afterwa
 | Partly played | Standings use only played matches. P counts matches played. |
 | Tied on points | Tiebreakers apply, the shared rank is shown, and the reason is explained. |
 | Tournament finished | A champion state: a large typographic statement and a final table. **Results become read-only.** |
-| Wrong result entered | Undo straight away. Otherwise, an admin correction with an optional reason, logged to history. |
+| Wrong result entered | Undo straight away. After that, anyone can change it, with a reason and a name. It's marked "Edited" and logged; the scorekeeper can revert it. |
 | Two admins edit at once | Optimistic concurrency using a version number. The second admin sees "This result was just updated — review", never a silent overwrite. |
 | Screen loses connection | A "Reconnecting…" indicator, polling as a fallback, and a full refresh once reconnected. |
 | Long names, missing members | Names are truncated with the full name available on hover or in the detail view. A single player is a valid team. |
@@ -157,17 +168,21 @@ This makes invalid scores impossible to enter, rather than catching them afterwa
 
 ## 5. Score integrity without users or passwords
 
-Our principle is to **make manipulation hard, visible and reversible**, using transparency rather than locks.
+The brief asks that the UI doesn't make manipulation *too easy*. It doesn't ask for it to be impossible, and without accounts it can't be. Any rule built on *who* someone is ("only the other team can confirm", "only the reporter can edit") is theatre when anyone can pick any name. So the principle is:
 
-1. **Read-only by default.** The public and screen views have no edit controls at all.
-2. **A PIN for each tournament.** It's set when the tournament is created. The server checks it and swaps it for a signed, httpOnly cookie scoped to that tournament. This isn't a user system; it's the digital version of "the scorekeeper holds the pen".
-3. **The server is the authority.** Every write goes through a server action or API that validates against domain rules (valid score, match belongs to this tournament, tournament not finished). **Standings are always derived and never stored**, so nobody can submit a fake table.
-4. **An append-only audit log.** Every record, correction and deletion stores the before and after values, a timestamp, an optional reason and a device label. Corrected matches publicly show **"Edited · view history"**, which settles disputes.
-5. **Confirmation, undo and concurrency control** (see §4).
-6. **Results lock** when the tournament is finished.
-7. *Future:* both teams confirm the result from their phones, and Slack posts a message whenever a result is edited.
+> **Anyone can fix a score. Nobody can do it silently.**
 
----
+Think of Wikipedia: open editing, a visible history, and easy reverts.
+
+1. **Signed.** Every score change carries a name (prefilled from "Who are you?"). The server refuses unsigned changes.
+2. **Explained.** Changing or removing a score needs a reason, picked from *Wrong winner* / *Wrong goal count* / *Other*. The server refuses a change without one.
+3. **Visible.** "Edited" marks on the grid, the match list and the TV ("Result edited"). The TV stays short on purpose: who changed it and why is detail for the history on phones, not for a screen read from 3 metres.
+4. **On the record.** An append-only public history: before, after, reason, name (with their team when the name is on a roster), time and a coarse device label.
+5. **Reversible.** A 10-second undo for everyone. The scorekeeper (PIN) gets a feed of recent edits with a one-tap revert.
+6. **Server-authoritative.** Every write is validated against the domain rules. Standings are always derived, never stored. Optimistic concurrency stops silent overwrites.
+7. **Locked when finished.** Only the PIN can finish or reopen a tournament.
+
+Cheating means changing a score, writing a reason, signing it, and watching "Result edited" appear on the office TV, with the scorekeeper one tap from putting it back. Not impossible, but not *easy*, and very public. The honest path stays two taps.
 
 ## 6. Architecture
 
@@ -363,7 +378,7 @@ Short, confident and a little playful, like their "Shiny objects given to us" an
 - Domain core with tests.
 - Public view: standings, matrix and matches, responsive.
 - Info-screen mode.
-- Admin score entry with validation, confirmation and undo.
+- Score entry for everyone, signed; edits need a reason, are marked and can be reverted; undo.
 - Audit log.
 - Real-time push.
 - Design system.
@@ -398,7 +413,7 @@ Short, confident and a little playful, like their "Shiny objects given to us" an
   - *Signifly Autumn Cup*: 8 teams, about 60% played, with a tie on points to show the tiebreakers.
   - *Friday Bar Showdown*: the brief's 3 teams, for a live demo from scratch.
   - A finished tournament, to show the champion state.
-- **The live moment:** the screen view runs on the big display. I scan the QR code with my phone, unlock the admin with the PIN, and enter "Team B wins 10–6". The TV row reorders, the cell flashes, and the ticker updates in under a second.
+- **The live moment:** the screen view runs on the big display. I scan the QR code with my phone, pick my name, and enter "Team B wins 10–6". The TV row reorders, the cell flashes, and the ticker updates in under a second. Then I "fix" it from a second phone: it asks for a reason and a name, the TV says "Result edited", and the history shows who and why.
 - **Presentation outline:**
   1. The inconsistent paper example.
   2. Personas and contexts.
@@ -411,3 +426,25 @@ Short, confident and a little playful, like their "Shiny objects given to us" an
   - GitHub repo with a README covering setup, architecture and decisions.
   - Vercel demo URL.
   - A PDF summarising the decisions.
+
+---
+
+## 10. Iteration 2: open, but never silent (decision log)
+
+Feedback on version 1: the homepage read like a website (title and subtitle), not a tool. Only the admin could enter scores, and the core actions weren't easy to reach.
+
+| Decision | Why |
+|---|---|
+| The homepage renders the dashboard of your last-viewed tournament | The first screen should do the job: enter a score, see your next match, see the standings. The tournament list moved to `/tournaments` and a switcher. |
+| Players pick their name, with no login | It costs one tap, personalises everything and prefills the signature. It's not security, and we don't present it as security. |
+| Anyone can enter and fix scores | The people at the table know the score. A single scorekeeper doesn't scale and becomes a queue. |
+| Every change is signed; fixes need a reason | Accountability instead of permission: you can do it, but you have to own it. A picked reason is one tap and makes the history readable. |
+| "Edited" everywhere, details only in the history | The TV shows *that* something changed, not who or why. That's enough to prompt a look without turning the screen into a log. |
+| The scorekeeper oversees instead of typing | A feed of recent edits with a one-tap revert; finishing locks everything. |
+| The footer was removed | It carried no user value (storage and realtime mode belong in the README). |
+
+**What we tried and dropped:**
+- **Both teams confirm each result**, with disputes going to the scorekeeper. It adds a step to every match. Without auth, a "confirmation" only proves someone tapped a button under the other team's name.
+- **A correction window** (fix within 15 minutes, then lock). It's one more rule to explain, and it doesn't add real proof either.
+
+The simplest model that is honest about having no identity won.

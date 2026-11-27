@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { TournamentChangedEvent } from "@/contracts";
+import { ClearResultSchema, RecordResultSchema, type TournamentChangedEvent } from "@/contracts";
 import { AppError } from "./errors";
 import { MemoryTournamentRepository } from "./repositories/memory-repository";
 import { createTournamentService } from "./tournament-service";
@@ -58,11 +58,11 @@ describe("tournament service", () => {
     const { service, snapshot, slug } = await setup();
     const match = snapshot.matches[0];
     await expectCode(
-      service.recordResult(slug, match.id, { homeScore: 10, awayScore: 10, expectedVersion: 1 }, ctx),
+      service.recordResult(slug, match.id, { homeScore: 10, awayScore: 10, expectedVersion: 1, actor: "Alex" }, ctx),
       "validation",
     );
     await expectCode(
-      service.recordResult(slug, match.id, { homeScore: 7, awayScore: 3, expectedVersion: 1 }, ctx),
+      service.recordResult(slug, match.id, { homeScore: 7, awayScore: 3, expectedVersion: 1, actor: "Alex" }, ctx),
       "validation",
     );
   });
@@ -70,9 +70,14 @@ describe("tournament service", () => {
   it("refuses a stale edit instead of silently overwriting (two scorekeepers at once)", async () => {
     const { service, snapshot, slug } = await setup();
     const match = snapshot.matches[0];
-    await service.recordResult(slug, match.id, { homeScore: 10, awayScore: 2, expectedVersion: 1 }, ctx);
+    await service.recordResult(slug, match.id, { homeScore: 10, awayScore: 2, expectedVersion: 1, actor: "Alex" }, ctx);
     await expectCode(
-      service.recordResult(slug, match.id, { homeScore: 3, awayScore: 10, expectedVersion: 1 }, ctx),
+      service.recordResult(
+        slug,
+        match.id,
+        { homeScore: 3, awayScore: 10, expectedVersion: 1, actor: "Bo", reason: "Wrong winner" },
+        ctx,
+      ),
       "conflict",
     );
   });
@@ -80,25 +85,56 @@ describe("tournament service", () => {
   it("marks corrections and keeps the original play time", async () => {
     const { service, snapshot, slug } = await setup();
     const match = snapshot.matches[0];
-    const first = await service.recordResult(slug, match.id, { homeScore: 10, awayScore: 2, expectedVersion: 1 }, ctx);
+    const first = await service.recordResult(
+      slug,
+      match.id,
+      { homeScore: 10, awayScore: 2, expectedVersion: 1, actor: "Alex" },
+      ctx,
+    );
     const corrected = await service.recordResult(
       slug,
       match.id,
-      { homeScore: 2, awayScore: 10, expectedVersion: 2, reason: "Swapped" },
+      { homeScore: 2, awayScore: 10, expectedVersion: 2, reason: "Swapped", actor: "Bo" },
       ctx,
     );
     expect(corrected.matches[0].editCount).toBe(1);
     expect(corrected.matches[0].result!.playedAt).toBe(first.matches[0].result!.playedAt);
     const [latest] = await service.history(slug);
-    expect(latest).toMatchObject({ type: "corrected", reason: "Swapped", before: { homeScore: 10 } });
+    expect(latest).toMatchObject({ type: "corrected", reason: "Swapped", actor: "Bo", before: { homeScore: 10 } });
   });
 
   it("locks results once the tournament is finished", async () => {
     const { service, snapshot, slug } = await setup();
     await service.changeStatus(slug, { status: "finished", expectedVersion: 1 }, ctx);
     await expectCode(
-      service.recordResult(slug, snapshot.matches[0].id, { homeScore: 10, awayScore: 1, expectedVersion: 1 }, ctx),
+      service.recordResult(
+        slug,
+        snapshot.matches[0].id,
+        { homeScore: 10, awayScore: 1, expectedVersion: 1, actor: "Alex" },
+        ctx,
+      ),
       "locked",
     );
+  });
+
+  it("won't change a score without a reason", async () => {
+    const { service, snapshot, slug } = await setup();
+    const match = snapshot.matches[0];
+    await service.recordResult(slug, match.id, { homeScore: 10, awayScore: 2, expectedVersion: 1, actor: "Alex" }, ctx);
+    await expectCode(
+      service.recordResult(slug, match.id, { homeScore: 2, awayScore: 10, expectedVersion: 2, actor: "Bo" }, ctx),
+      "validation",
+    );
+  });
+});
+
+describe("score change contract", () => {
+  it("never accepts an anonymous change, and removing a result needs a reason", () => {
+    expect(RecordResultSchema.safeParse({ homeScore: 10, awayScore: 2, expectedVersion: 1 }).success).toBe(false);
+    expect(RecordResultSchema.safeParse({ homeScore: 10, awayScore: 2, expectedVersion: 1, actor: "  " }).success).toBe(
+      false,
+    );
+    expect(ClearResultSchema.safeParse({ expectedVersion: 2, actor: "Alex" }).success).toBe(false);
+    expect(ClearResultSchema.safeParse({ expectedVersion: 2, actor: "Alex", reason: "Wrong match" }).success).toBe(true);
   });
 });

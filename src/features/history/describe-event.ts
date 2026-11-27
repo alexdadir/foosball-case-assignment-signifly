@@ -1,6 +1,6 @@
 import type { AuditEvent, MatchResult, TournamentSnapshot } from "@/domain";
 
-export function describeEvent(event: AuditEvent, snapshot: TournamentSnapshot) {
+export function describeEvent(event: AuditEvent, snapshot: TournamentSnapshot): { title: string; detail: string | null } {
   const match = snapshot.matches.find((m) => m.id === event.matchId);
   const home = snapshot.teams.find((t) => t.id === match?.homeTeamId);
   const away = snapshot.teams.find((t) => t.id === match?.awayTeamId);
@@ -9,11 +9,11 @@ export function describeEvent(event: AuditEvent, snapshot: TournamentSnapshot) {
 
   switch (event.type) {
     case "recorded":
-      return { title: `Result recorded · ${fixture} ${score(event.after)}`, detail: null };
+      return { title: `Score entered · ${fixture} ${score(event.after)}`, detail: null };
     case "corrected":
-      return { title: `Result corrected · ${fixture} ${score(event.after)}`, detail: `Was ${score(event.before)}` };
+      return { title: `Score edited · ${fixture} ${score(event.after)}`, detail: `Was ${score(event.before)}` };
     case "cleared":
-      return { title: `Result cleared · ${fixture}`, detail: `Was ${score(event.before)}` };
+      return { title: `Result removed · ${fixture}`, detail: `Was ${score(event.before)}` };
     case "finished":
       return { title: "Tournament finished — results locked", detail: null };
     case "reopened":
@@ -21,6 +21,12 @@ export function describeEvent(event: AuditEvent, snapshot: TournamentSnapshot) {
   }
 }
 
-export function signature(event: AuditEvent) {
-  return [event.actor ? `by ${event.actor}` : "by a scorekeeper", event.device].filter(Boolean).join(" · ");
+/** "by Freja Holm (Pixel Pushers) · iPhone · Safari" — the team is added when the name is on a roster. */
+export function signature(event: AuditEvent, snapshot: TournamentSnapshot) {
+  const name = event.actor?.trim();
+  const team = name
+    ? snapshot.teams.find((t) => t.members.some((m) => m.toLowerCase() === name.toLowerCase()))
+    : undefined;
+  const by = name ? `by ${name}${team ? ` (${team.name})` : ""}` : "by a scorekeeper";
+  return [by, event.device].filter(Boolean).join(" · ");
 }

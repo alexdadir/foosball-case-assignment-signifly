@@ -26,10 +26,16 @@ type Container = {
   subscribe?: InProcessPublisher["subscribe"];
 };
 
-const globalRef = globalThis as typeof globalThis & { __foosball?: Container };
+/**
+ * The container lives on globalThis so in-memory data survives hot reloads.
+ * Bump the key when the shape of that data changes, so a running dev server
+ * reseeds instead of serving objects from the previous shape.
+ */
+const STORE_KEY = "__foosball_v3";
+const globalRef = globalThis as typeof globalThis & { [STORE_KEY]?: Container };
 
 export function container(): Container {
-  return (globalRef.__foosball ??= build());
+  return (globalRef[STORE_KEY] ??= build());
 }
 
 function build(): Container {
