@@ -2,6 +2,7 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { useTheme } from "@/client/hooks/use-theme";
 import { ToastProvider } from "@/ui/toast";
 import { TooltipProvider } from "@/ui/tooltip";
 
@@ -17,9 +18,15 @@ function getQueryClient() {
   return (browserQueryClient ??= make());
 }
 
+function ThemeSync() {
+  useTheme();
+  return null;
+}
+
 export function Providers({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={getQueryClient()}>
+      <ThemeSync />
       <TooltipProvider>
         <ToastProvider>{children}</ToastProvider>
       </TooltipProvider>

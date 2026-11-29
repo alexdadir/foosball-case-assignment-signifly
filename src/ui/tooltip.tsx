@@ -14,7 +14,7 @@ export function Tooltip({ content, children }: { content: ReactNode; children: R
       <RadixTooltip.Portal>
         <RadixTooltip.Content
           sideOffset={6}
-          className="z-[70] max-w-64 rounded-xs bg-black px-3 py-2 t-small text-white animate-blur-fade-in"
+          className="z-[70] max-w-64 rounded-xs bg-black px-3 py-2 t-small text-white animate-blur-fade-in dark:border dark:border-line dark:bg-dark-1"
         >
           {content}
         </RadixTooltip.Content>

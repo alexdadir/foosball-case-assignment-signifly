@@ -376,7 +376,7 @@ function QuickActionBar({ label, detail, onClick }: { label: string; detail?: st
       <button
         type="button"
         onClick={onClick}
-        className="flex h-14 w-full items-center justify-between gap-4 rounded-full bg-inverse-bg px-6 text-inverse-fg shadow-[0_8px_30px_rgb(0_0_0/0.18)] active:scale-[0.99]"
+        className="flex h-14 w-full items-center justify-between gap-4 rounded-full bg-inverse-bg px-6 text-inverse-fg shadow-[0_8px_30px_rgb(0_0_0/0.18)] active:scale-[0.99] dark:shadow-[0_8px_30px_rgb(0_0_0/0.65)]"
       >
         <span className="t-large">{label}</span>
         {detail ? <span className="min-w-0 truncate t-regular opacity-70">{detail}</span> : null}

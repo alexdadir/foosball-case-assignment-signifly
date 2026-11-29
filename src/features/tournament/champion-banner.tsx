@@ -13,7 +13,10 @@ export function ChampionBanner({ view, size = "default" }: { view: TournamentVie
   return (
     <section
       aria-label="Champions"
-      className={cn("relative overflow-hidden bg-black text-white", size === "screen" ? "rounded-xs p-[2.5rem]" : "py-16 md:py-24")}
+      className={cn(
+        "champion-banner relative overflow-hidden text-white transition-colors duration-300",
+        size === "screen" ? "rounded-xs border p-[2.5rem]" : "border-y py-16 md:py-24",
+      )}
       data-theme="dark"
     >
       <div className={cn(size === "default" && "container-site")}>

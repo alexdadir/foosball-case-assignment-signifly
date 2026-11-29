@@ -10,7 +10,7 @@ export const Input = forwardRef<HTMLInputElement, ComponentProps<"input"> & { in
         aria-invalid={invalid || undefined}
         className={cn(
           "w-full border-0 border-b bg-transparent py-2 t-large outline-none transition-colors",
-          "border-line/30 placeholder:text-muted/60 focus:border-fg",
+          "border-fg/30 placeholder:text-muted/60 focus:border-fg",
           invalid && "border-red focus:border-red",
           className,
         )}

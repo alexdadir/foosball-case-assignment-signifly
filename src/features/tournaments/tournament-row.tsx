@@ -46,7 +46,7 @@ export function TournamentRow({
             {summary.played}/{summary.total} played · {summary.teamCount} teams
           </p>
           {!compact ? (
-            <div className="mt-2 h-px w-full bg-line/15" aria-hidden="true">
+            <div className="mt-2 h-px w-full bg-fg/15" aria-hidden="true">
               <div className="h-px bg-fg" style={{ width: `${pct}%` }} />
             </div>
           ) : null}

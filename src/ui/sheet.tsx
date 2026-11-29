@@ -27,13 +27,13 @@ export function Sheet({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="sheet-overlay fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px]" />
+        <Dialog.Overlay className="sheet-overlay fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px] dark:bg-black/75" />
         <Dialog.Content
           aria-describedby={undefined}
           className={cn(
             "sheet-content fixed z-50 flex flex-col bg-bg text-fg outline-none",
-            "inset-x-0 bottom-0 max-h-[92dvh] rounded-t-[1.25rem]",
-            "md:inset-y-0 md:right-0 md:left-auto md:max-h-none md:w-[min(34rem,100vw)] md:rounded-none",
+            "inset-x-0 bottom-0 max-h-[92dvh] rounded-t-[1.25rem] dark:border-t dark:border-line",
+            "md:inset-y-0 md:right-0 md:left-auto md:max-h-none md:w-[min(34rem,100vw)] md:rounded-none md:dark:border-t-0 md:dark:border-l",
             className,
           )}
         >

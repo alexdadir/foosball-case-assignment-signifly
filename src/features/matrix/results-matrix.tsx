@@ -44,7 +44,7 @@ export function ResultsMatrix({
           <tr>
             <th
               scope="col"
-              className="sticky left-0 z-10 bg-bg pb-3 text-left align-bottom t-small text-muted"
+              className="sticky left-0 z-10 bg-bg pb-3 text-left align-bottom t-small text-muted transition-colors duration-300"
             >
               <span className="hidden md:inline">Row team scores first</span>
             </th>
@@ -68,7 +68,7 @@ export function ResultsMatrix({
               <th
                 scope="row"
                 className={cn(
-                  "sticky left-0 z-10 bg-bg pr-3 text-left transition-opacity",
+                  "sticky left-0 z-10 bg-bg pr-3 text-left transition-[opacity,background-color] duration-300",
                   hover && hover.row !== rowIndex && "opacity-40",
                 )}
               >
@@ -183,7 +183,7 @@ function Cell({
       </span>
       {cell.match.editCount > 0 ? (
         <span
-          className="absolute top-1 right-1 size-1.5 rounded-full bg-dot-yellow"
+          className="absolute top-1 right-1 size-1.5 rounded-full bg-dot-yellow ring-1 ring-black/20"
           title="Edited — see the match history"
         />
       ) : null}

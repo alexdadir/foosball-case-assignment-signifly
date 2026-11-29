@@ -249,7 +249,7 @@ export function CreateTournamentForm() {
         </Field>
       </Section>
 
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line/15 bg-bg/90 backdrop-blur">
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-fg/15 bg-bg/90 backdrop-blur transition-colors duration-300">
         <div className="container-site flex items-center justify-between gap-4 py-4">
           <p className="t-small text-muted">
             {serverError ? (
@@ -317,7 +317,7 @@ function Segmented<T extends number>({
             onClick={() => onChange(option.value)}
             className={cn(
               "h-11 rounded-full border px-5 t-medium transition-colors duration-300",
-              value === option.value ? "border-fg bg-inverse-bg text-inverse-fg" : "border-line/25 hover:border-fg",
+              value === option.value ? "border-fg bg-inverse-bg text-inverse-fg" : "border-fg/25 hover:border-fg",
             )}
           >
             {option.label}

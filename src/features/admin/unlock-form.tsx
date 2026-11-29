@@ -50,7 +50,7 @@ export function UnlockForm({
               autoFocus
               placeholder="••••"
               aria-invalid={unlock.isError || undefined}
-              className="w-full border-0 border-b border-line/30 bg-transparent pb-3 text-center t-h2 tracking-[0.5em] tabular outline-none placeholder:text-muted/40 focus:border-fg"
+              className="w-full border-0 border-b border-fg/30 bg-transparent pb-3 text-center t-h2 tracking-[0.5em] tabular outline-none placeholder:text-muted/40 focus:border-fg"
             />
           </label>
           {unlock.isError ? (

@@ -69,7 +69,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               role={toast.tone === "error" ? "alert" : "status"}
               className={cn(
                 "pointer-events-auto relative w-full max-w-sm overflow-hidden rounded-xs",
-                toast.tone === "error" ? "bg-red text-white" : "bg-black text-white",
+                toast.tone === "error"
+                  ? "bg-red text-white"
+                  : "bg-black text-white dark:border dark:border-line dark:bg-dark-1",
               )}
             >
               <div className="flex items-center gap-4 px-5 py-4">

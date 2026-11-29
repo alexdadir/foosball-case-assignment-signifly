@@ -147,7 +147,7 @@
   --color-team-mint: #6ff2c1;
 }
 
-/* Theme-aware semantic colours (light = web/phone, dark = info-screens). */
+/* Theme-aware semantic colours (light & dark across the web app; info-screens stay dark). */
 @theme inline {
   --color-bg: var(--theme-bg);
   --color-fg: var(--theme-text);
@@ -184,9 +184,16 @@
     }
   }
 
-  /* Info-screens are read from 3–5 m away: scale the whole system up. */
+  /* Info-screens are read from 3–5 m away: scale the whole system up and stay dark. */
   :root:has([data-screen]) {
     font-size: clamp(14px, 1.05vw, 44px);
+    --theme-bg: var(--color-black);
+    --theme-text: var(--color-white);
+    --theme-line: var(--color-dark-3);
+    --theme-muted: #979ba3;
+    --theme-surface: var(--color-dark-1);
+    --theme-surface-2: var(--color-dark-2);
+    color-scheme: dark;
   }
 
   [data-theme="dark"] {
@@ -211,7 +218,9 @@
     font-family: var(--font-sans);
     font-weight: 400;
     line-height: 1.5;
-    transition: background-color 0.5s;
+    transition:
+      background-color 0.35s var(--ease-out-expo),
+      color 0.25s ease;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -290,6 +299,7 @@
     height: 1px;
     background: var(--theme-line);
     transform-origin: left;
+    transition: background-color 0.3s ease;
     animation: line-draw 1s var(--ease-line) both;
     animation-delay: calc(0.3s + var(--i, 0) * 60ms);
   }
@@ -298,6 +308,16 @@
   }
   [data-theme="dark"] .hairline-soft::before {
     opacity: 0.7;
+  }
+
+  /* Solid black in light mode; lifted dark surface with hairline border when the page is already dark. */
+  .champion-banner {
+    background-color: var(--color-black);
+    border-color: transparent;
+  }
+  [data-theme="dark"] .champion-banner {
+    background-color: var(--color-dark-1);
+    border-color: var(--color-dark-3);
   }
 
   .tabular {
