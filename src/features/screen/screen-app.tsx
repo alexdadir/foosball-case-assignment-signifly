@@ -27,31 +27,33 @@ export function ScreenApp({ initialSnapshot }: { initialSnapshot: TournamentSnap
   useWakeLock();
   const idle = useIdleCursor();
 
+  const compact = view.isFinished && view.teams.length >= 6;
+
   return (
     <div
       data-screen=""
       data-theme="dark"
       className={cn(
-        "flex h-dvh flex-col overflow-hidden bg-bg px-[3vw] pt-[2.5vh] pb-[3vh] text-fg",
+        "flex h-dvh flex-col overflow-hidden bg-bg px-[3vw] pt-[2.2vh] pb-[2.5vh] text-fg",
         idle && "cursor-none",
       )}
     >
       <TopBar view={view} connection={connection} updatedAt={updatedAt} />
 
-      <main className="mt-[3vh] grid min-h-0 flex-1 grid-cols-12 gap-x-[3vw]">
+      {view.isFinished ? (
+        <div className="mt-[2vh] shrink-0">
+          <ChampionBanner view={view} size="screen" />
+        </div>
+      ) : null}
+
+      <main className="mt-[2.2vh] grid min-h-0 flex-1 grid-cols-12 gap-x-[3vw] overflow-hidden">
         <section className="col-span-6 min-h-0" aria-label="Standings">
-          {view.isFinished ? (
-            <div className="mb-6">
-              <ChampionBanner view={view} size="screen" />
-            </div>
-          ) : (
-            <p className="kicker mb-3">Standings</p>
-          )}
-          <Leaderboard view={view} variant="screen" />
+          <p className="kicker mb-2.5">Standings</p>
+          <Leaderboard view={view} variant="screen" compact={compact} />
         </section>
         <section className="col-span-6 min-h-0" aria-label="Results grid">
-          <p className="kicker mb-3">Results</p>
-          <ResultsMatrix view={view} variant="screen" />
+          <p className="kicker mb-2.5">Results</p>
+          <ResultsMatrix view={view} variant="screen" compact={compact} />
         </section>
       </main>
 
@@ -75,7 +77,7 @@ function TopBar({
 }) {
   const now = useNow(10_000);
   return (
-    <header className="flex items-end justify-between gap-8">
+    <header className="flex shrink-0 items-end justify-between gap-8">
       <div className="min-w-0">
         <p className="kicker mb-1">Signifly Foosball</p>
         <h1 className="truncate t-h3">{view.tournament.name}</h1>
@@ -90,7 +92,9 @@ function TopBar({
           <span className="flex items-center gap-3">
             <LiveDot status={connection} />
             {connection === "offline" ? (
-              <span className="t-small text-muted">updated <RelativeTime iso={new Date(updatedAt).toISOString()} /></span>
+              <span className="t-small text-muted">
+                updated <RelativeTime iso={new Date(updatedAt).toISOString()} />
+              </span>
             ) : null}
           </span>
         )}
@@ -104,12 +108,12 @@ function TopBar({
 
 function BottomBar({ view }: { view: TournamentView }) {
   const { latest, next, teamsById, isFinished, clinched, standings } = view;
-  const url = usePublicUrl(view.tournament.slug);
+  const url = usePublicUrl(view.tournament.slug, !isFinished);
 
   return (
-    <footer className="mt-[2vh] grid grid-cols-12 items-end gap-x-[3vw]">
-      <div className="hairline col-span-4 pt-4">
-        <p className="kicker mb-2">Latest result</p>
+    <footer className="mt-[2vh] grid shrink-0 grid-cols-12 items-end gap-x-[3vw]">
+      <div className="hairline col-span-4 pt-3.5">
+        <p className="kicker mb-1.5">Latest result</p>
         {latest?.result ? (
           <p className="flex items-center gap-3 t-xl">
             <Monogram team={teamsById.get(latest.homeTeamId)!} size="sm" />
@@ -117,20 +121,21 @@ function BottomBar({ view }: { view: TournamentView }) {
               {latest.result.homeScore}–{latest.result.awayScore}
             </span>
             <Monogram team={teamsById.get(latest.awayTeamId)!} size="sm" />
-            <RelativeTime iso={latest.result.playedAt} className="t-regular text-muted" />
+            <span className="t-regular text-muted">
+              {latest.editCount > 0 ? "Edited · " : ""}
+              <RelativeTime iso={latest.result.playedAt} />
+            </span>
           </p>
         ) : (
           <p className="t-xl text-muted">No results yet</p>
         )}
       </div>
-      <div className="hairline col-span-6 pt-4">
-        <p className="kicker mb-2">{isFinished ? "Status" : clinched ? "Title clinched" : "Next up"}</p>
+      <div className="hairline col-span-6 pt-3.5">
+        <p className="kicker mb-1.5">
+          {isFinished ? "Status" : next ? "Next up" : clinched ? "Title clinched" : "Status"}
+        </p>
         {isFinished ? (
-          <p className="t-xl">Results locked</p>
-        ) : clinched && standings[0] ? (
-          <p className="flex items-center gap-3 t-xl">
-            <Monogram team={standings[0].team} size="sm" /> {standings[0].team.name} can&apos;t be caught
-          </p>
+          <p className="t-xl">Final standings · results locked</p>
         ) : next ? (
           <p className="flex min-w-0 items-center gap-3 t-xl">
             <Monogram team={teamsById.get(next.homeTeamId)!} size="sm" />
@@ -140,18 +145,32 @@ function BottomBar({ view }: { view: TournamentView }) {
             </span>
             <Monogram team={teamsById.get(next.awayTeamId)!} size="sm" />
           </p>
+        ) : clinched && standings[0] ? (
+          <p className="flex items-center gap-3 t-xl">
+            <Monogram team={standings[0].team} size="sm" /> {standings[0].team.name} can&apos;t be caught
+          </p>
         ) : (
           <p className="t-xl">All matches played</p>
         )}
       </div>
       <div className="col-span-2 flex items-end justify-end gap-3">
         <p className="text-right t-small text-muted">
-          Played? Scan to
-          <br />
-          report your score
+          {isFinished ? (
+            <>
+              Scan to view
+              <br />
+              final results
+            </>
+          ) : (
+            <>
+              Played? Scan to
+              <br />
+              report your score
+            </>
+          )}
         </p>
         <div className="rounded-xs bg-white p-1.5">
-          {url ? <QRCodeSVG value={url} size={96} className="size-[4.5rem]" /> : <div className="size-[4.5rem]" />}
+          {url ? <QRCodeSVG value={url} size={96} className="size-[4.25rem]" /> : <div className="size-[4.25rem]" />}
         </div>
       </div>
     </footer>
@@ -210,10 +229,10 @@ function useResultAnnouncement(view: TournamentView) {
   return current;
 }
 
-function usePublicUrl(slug: string) {
+function usePublicUrl(slug: string, directReport: boolean) {
   return useSyncExternalStore(
     () => () => {},
-    () => `${window.location.origin}/t/${slug}`,
+    () => `${window.location.origin}/t/${slug}${directReport ? "?report=1" : ""}`,
     () => null,
   );
 }

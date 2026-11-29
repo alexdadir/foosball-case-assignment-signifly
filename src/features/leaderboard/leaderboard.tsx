@@ -9,18 +9,36 @@ import { NumberRoll } from "@/ui/number-roll";
 import { Tooltip } from "@/ui/tooltip";
 import { TeamLabel } from "../teams/team-label";
 
-const reasonText: Record<TiebreakReason, string> = {
+export const TIEBREAK_REASON_TEXT: Record<TiebreakReason, string> = {
   head_to_head: "head-to-head",
   goal_difference: "goal difference",
   goals_for: "goals scored",
 };
 
+export function describeTiebreak(row: StandingRow, teamsById: Map<string, Team>): string | null {
+  if (row.tiebreak && row.tiebreakBehind) {
+    const over = teamsById.get(row.tiebreak.over)?.name;
+    const under = teamsById.get(row.tiebreakBehind.under)?.name;
+    return `Level on points — ahead of ${over} on ${TIEBREAK_REASON_TEXT[row.tiebreak.reason]}, behind ${under} on ${TIEBREAK_REASON_TEXT[row.tiebreakBehind.reason]}.`;
+  }
+  if (row.tiebreak) {
+    return `Level on points with ${teamsById.get(row.tiebreak.over)?.name} — ahead on ${TIEBREAK_REASON_TEXT[row.tiebreak.reason]}.`;
+  }
+  if (row.tiebreakBehind) {
+    return `Level on points with ${teamsById.get(row.tiebreakBehind.under)?.name} — behind on ${TIEBREAK_REASON_TEXT[row.tiebreakBehind.reason]}.`;
+  }
+  if (row.sharedRank) {
+    return "Level on points, head-to-head, goal difference and goals scored.";
+  }
+  return null;
+}
+
 type Variant = "default" | "screen";
 
 const columns: Record<Variant, string> = {
   default:
-    "grid-cols-[3.25rem_minmax(0,1fr)_1.75rem_1.75rem_2.5rem] md:grid-cols-[3.75rem_minmax(0,1fr)_2rem_2rem_2rem_2.75rem_2.75rem_5rem]",
-  screen: "grid-cols-[4.75rem_minmax(0,1fr)_2.25rem_2.25rem_2.25rem_3rem_3rem_5.5rem]",
+    "grid-cols-[3.25rem_minmax(0,1fr)_1.6rem_1.6rem_2.25rem] md:grid-cols-[3.5rem_minmax(0,1fr)_1.5rem_1.5rem_1.5rem_2.25rem_2.5rem_4.25rem]",
+  screen: "grid-cols-[4.5rem_minmax(0,1fr)_2rem_2rem_2rem_2.75rem_2.75rem_5rem]",
 };
 
 /**
@@ -30,24 +48,27 @@ const columns: Record<Variant, string> = {
 export function Leaderboard({
   view,
   variant = "default",
+  compact = false,
   onTeamClick,
   highlightTeamId,
 }: {
   view: TournamentView;
   variant?: Variant;
+  /** Tighter vertical spacing on TV when a finished champion banner is also shown. */
+  compact?: boolean;
   onTeamClick?: (team: Team) => void;
   /** The viewer's own team, picked out so they find themselves at a glance. */
   highlightTeamId?: string | null;
 }) {
-  const { standings, movement, progress, teamsById, next } = view;
+  const { standings, movement, progress, teamsById, next, clinched, isFinished } = view;
   const nobodyPlayed = progress.played === 0;
   const full = variant === "screen";
   const hideOnMobile = full ? "" : "max-md:hidden";
 
   return (
-    <div role="table" aria-label="Leaderboard" className={cn(full ? "t-large" : "t-regular md:t-medium")}>
+    <div role="table" aria-label="Leaderboard" className={cn(full ? (compact ? "t-medium" : "t-large") : "t-regular md:t-medium")}>
       <div role="rowgroup">
-        <div role="row" className={cn("grid items-end gap-x-2 pb-3 t-small text-muted", columns[variant])}>
+        <div role="row" className={cn("grid items-end gap-x-2 pb-2.5 t-small text-muted", columns[variant])}>
           <span role="columnheader">#</span>
           <span role="columnheader">Team</span>
           <Abbr label="P" title="Played" className={hideOnMobile} />
@@ -61,56 +82,68 @@ export function Leaderboard({
         </div>
       </div>
       <div role="rowgroup">
-        {standings.map((row, index) => (
-          <motion.div
-            key={row.team.id}
-            layout="position"
-            transition={{ layout: { duration: 0.7, ease: [0.22, 1, 0.36, 1] } }}
-            role="row"
-            className={cn(
-              "hairline hairline-soft grid items-center gap-x-2",
-              full ? "py-[0.55rem]" : "py-3",
-              columns[variant],
-              onTeamClick && "group cursor-pointer",
-              row.team.id === highlightTeamId && "-mx-2 rounded-xs bg-surface px-2",
-            )}
-            style={{ ["--i" as string]: index }}
-            onClick={onTeamClick ? () => onTeamClick(row.team) : undefined}
-          >
-            <span role="cell" className="flex items-center gap-1">
-              <Rank row={row} nobodyPlayed={nobodyPlayed} teamsById={teamsById} />
-              <Movement delta={movement.get(row.team.id)} />
-            </span>
-            <span role="cell" className="min-w-0">
-              {onTeamClick ? (
-                <button
-                  type="button"
-                  className="block w-full min-w-0 text-left"
-                  aria-label={`${row.team.name} — team details`}
-                >
-                  <TeamLabel
-                    team={row.team}
-                    size={full ? "md" : "sm"}
-                    nameClassName="hover-line w-fit max-w-full"
-                    suffix={row.team.id === highlightTeamId ? "You" : undefined}
-                  />
-                </button>
-              ) : (
-                <TeamLabel team={row.team} size={full ? "md" : "sm"} />
+        {standings.map((row, index) => {
+          const isClinchedLeader = clinched && !isFinished && row.rank === 1 && !row.sharedRank;
+          const suffix =
+            row.team.id === highlightTeamId
+              ? isClinchedLeader
+                ? "You · Clinched"
+                : "You"
+              : isClinchedLeader
+                ? "Clinched"
+                : undefined;
+
+          return (
+            <motion.div
+              key={row.team.id}
+              layout="position"
+              transition={{ layout: { duration: 0.7, ease: [0.22, 1, 0.36, 1] } }}
+              role="row"
+              className={cn(
+                "hairline hairline-soft grid items-center gap-x-2",
+                full ? (compact ? "py-[0.35rem]" : "py-[0.55rem]") : "py-3",
+                columns[variant],
+                onTeamClick && "group cursor-pointer",
+                row.team.id === highlightTeamId && "-mx-2 rounded-xs bg-surface px-2",
               )}
-            </span>
-            <Num className={hideOnMobile}>{row.played}</Num>
-            <Num>{row.won}</Num>
-            <Num>{row.lost}</Num>
-            <Num className={hideOnMobile}>{row.goalDifference > 0 ? `+${row.goalDifference}` : row.goalDifference}</Num>
-            <span role="cell" className={cn("text-right tabular", full ? "t-xl" : "t-large")}>
-              <NumberRoll value={row.points} />
-            </span>
-            <span role="cell" className={cn("flex justify-end", hideOnMobile)}>
-              <Form form={row.form} />
-            </span>
-          </motion.div>
-        ))}
+              style={{ ["--i" as string]: index }}
+              onClick={onTeamClick ? () => onTeamClick(row.team) : undefined}
+            >
+              <span role="cell" className="flex items-center gap-1">
+                <Rank row={row} nobodyPlayed={nobodyPlayed} teamsById={teamsById} />
+                <Movement delta={movement.get(row.team.id)} />
+              </span>
+              <span role="cell" className="min-w-0">
+                {onTeamClick ? (
+                  <button
+                    type="button"
+                    className="block w-full min-w-0 text-left"
+                    aria-label={`${row.team.name} — team details`}
+                  >
+                    <TeamLabel
+                      team={row.team}
+                      size={full && !compact ? "md" : "sm"}
+                      nameClassName="hover-line w-fit max-w-full"
+                      suffix={suffix}
+                    />
+                  </button>
+                ) : (
+                  <TeamLabel team={row.team} size={full && !compact ? "md" : "sm"} suffix={suffix} />
+                )}
+              </span>
+              <Num className={hideOnMobile}>{row.played}</Num>
+              <Num>{row.won}</Num>
+              <Num>{row.lost}</Num>
+              <Num className={hideOnMobile}>{row.goalDifference > 0 ? `+${row.goalDifference}` : row.goalDifference}</Num>
+              <span role="cell" className={cn("text-right tabular", full && !compact ? "t-xl" : "t-large")}>
+                <NumberRoll value={row.points} />
+              </span>
+              <span role="cell" className={cn("flex justify-end", hideOnMobile)}>
+                <Form form={row.form} />
+              </span>
+            </motion.div>
+          );
+        })}
       </div>
       {nobodyPlayed ? (
         <p className="hairline hairline-soft pt-4 t-small text-muted">
@@ -145,19 +178,18 @@ function Rank({
       {label}
     </span>
   );
-  if (row.tiebreak) {
+  const explanation = describeTiebreak(row, teamsById);
+  if (explanation) {
     return (
-      <Tooltip
-        content={`Level on points with ${teamsById.get(row.tiebreak.over)?.name} — ahead on ${reasonText[row.tiebreak.reason]}.`}
-      >
-        <span className="cursor-help underline decoration-dotted underline-offset-4">{badge}</span>
-      </Tooltip>
-    );
-  }
-  if (row.sharedRank) {
-    return (
-      <Tooltip content="Level on points, head-to-head, goal difference and goals scored.">
-        <span className="cursor-help">{badge}</span>
+      <Tooltip content={explanation}>
+        <span
+          className={cn(
+            "cursor-help",
+            (row.tiebreak || row.tiebreakBehind) && "underline decoration-dotted underline-offset-4",
+          )}
+        >
+          {badge}
+        </span>
       </Tooltip>
     );
   }
@@ -189,7 +221,7 @@ function Form({ form }: { form: StandingRow["form"] }) {
         <span
           key={i}
           className={cn(
-            "inline-block size-[0.6em] rounded-[1px]",
+            "inline-block size-[0.58em] rounded-[1px]",
             outcome === "win" ? "bg-fg" : "border border-fg/35",
           )}
         />

@@ -23,12 +23,24 @@ export function describeEvent(event: AuditEvent, snapshot: TournamentSnapshot): 
   }
 }
 
-/** "by Freja Holm (Pixel Pushers) · iPhone · Safari" — the team is added when the name is on a roster. */
+/**
+ * "by Freja Holm (Pixel Pushers) · iPhone · Safari" — the team is added when
+ * the name matches a roster member (exact name, or an unambiguous first name).
+ */
 export function signature(event: AuditEvent, snapshot: TournamentSnapshot) {
   const name = event.actor?.trim();
-  const team = name
-    ? snapshot.teams.find((t) => t.members.some((m) => m.toLowerCase() === name.toLowerCase()))
-    : undefined;
+  const team = name ? matchActorTeam(name, snapshot.teams) : undefined;
   const by = name ? `by ${name}${team ? ` (${team.name})` : ""}` : "by a scorekeeper";
   return [by, event.device].filter(Boolean).join(" · ");
+}
+
+function matchActorTeam(actor: string, teams: TournamentSnapshot["teams"]) {
+  const target = actor.toLowerCase();
+  const exact = teams.find((t) => t.members.some((m) => m.toLowerCase() === target));
+  if (exact) return exact;
+  // Fall back to first-name matching only when it unambiguously identifies one team.
+  const byFirstName = teams.filter((t) =>
+    t.members.some((m) => m.trim().split(/\s+/)[0]?.toLowerCase() === target),
+  );
+  return byFirstName.length === 1 ? byFirstName[0] : undefined;
 }

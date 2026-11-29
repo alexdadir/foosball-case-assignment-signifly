@@ -20,6 +20,7 @@ export function WhoAreYouSheet({
   open,
   teams,
   me,
+  canRename = true,
   renaming,
   onClose,
   onChoose,
@@ -29,6 +30,7 @@ export function WhoAreYouSheet({
   open: boolean;
   teams: Team[];
   me: Player | null;
+  canRename?: boolean;
   renaming: boolean;
   onClose: () => void;
   onChoose: (teamId: string, player: string) => void;
@@ -79,7 +81,7 @@ export function WhoAreYouSheet({
                           aria-pressed={selected}
                           onClick={() => {
                             onChoose(team.id, member);
-                            if (hasDefaultName(team)) setNaming({ teamId: team.id, player: member });
+                            if (canRename && hasDefaultName(team)) setNaming({ teamId: team.id, player: member });
                             else close();
                           }}
                           className={cn(

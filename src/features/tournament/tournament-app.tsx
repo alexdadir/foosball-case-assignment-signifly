@@ -7,10 +7,10 @@ import { useResultMutations } from "@/client/hooks/use-results";
 import { useRenameTeam } from "@/client/hooks/use-team-name";
 import { useTournament } from "@/client/hooks/use-tournament";
 import { useTournamentView, type TournamentView } from "@/client/hooks/use-tournament-view";
-import { teamQueue, type Match, type Team, type TournamentSnapshot } from "@/domain";
+import { opponentOf, teamQueue, type Match, type Team, type TournamentSnapshot } from "@/domain";
 import { Button, ButtonLink } from "@/ui/button";
 import { cn } from "@/ui/cn";
-import { ChevronDown, Lock, Pencil, Screen } from "@/ui/icons";
+import { ArrowLeft, ChevronDown, Lock, Pencil, Screen, Share } from "@/ui/icons";
 import { LiveDot, type ConnectionStatus } from "@/ui/live-dot";
 import { Tabs } from "@/ui/tabs";
 import { ScorekeeperPanel } from "../admin/scorekeeper-panel";
@@ -24,21 +24,21 @@ import { ResultsMatrix } from "../matrix/results-matrix";
 import { PlayerPanel } from "../player/player-panel";
 import { TeamNameSheet } from "../player/team-name-form";
 import { WhoAreYouSheet } from "../player/who-are-you-sheet";
+import { QuickReportSheet } from "../score-entry/quick-report-sheet";
 import { ScoreEntrySheet } from "../score-entry/score-entry-sheet";
 import { TeamGrid, TeamSheet } from "../teams/team-grid";
 import { TournamentSwitcher } from "../tournaments/tournament-switcher";
 import { ChampionBanner } from "./champion-banner";
 import { OnTheTable } from "./on-the-table";
+import { ShareSheet } from "./share-sheet";
 
 type MobileTab = "standings" | "matches" | "grid" | "teams" | "activity";
 type DesktopTab = "matches" | "teams" | "activity";
 
 /**
  * The tournament dashboard, for players (`public`) and the scorekeeper
- * (`admin`). It opens on what people come for — enter a score, find your
- * next match, see the standings — and keeps the full grid, match list and
- * history one tab away. Anyone can enter or fix a score; the scorekeeper
- * oversees the edits. Both modes share the same live data.
+ * (`admin`). Core actions — report a score, see what's next, check where you
+ * stand — stay right at the top on every device, even before picking a name.
  */
 export function TournamentApp({
   initialSnapshot,
@@ -69,6 +69,8 @@ export function TournamentApp({
   const [desktopTab, setDesktopTab] = useState<DesktopTab>("matches");
   const [detailMatch, setDetailMatch] = useState<Match | null>(null);
   const [entryMatch, setEntryMatch] = useState<Match | null>(null);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [team, setTeam] = useState<Team | null>(null);
   const [statusOpen, setStatusOpen] = useState(false);
   const [whoOpen, setWhoOpen] = useState(false);
@@ -77,21 +79,38 @@ export function TournamentApp({
   const panelRef = useRef<HTMLDivElement>(null);
   const panelVisible = useInView(panelRef);
 
+  // Scanning the TV QR code (`/t/[slug]?report=1`) jumps straight into picking which match you played.
+  useEffect(() => {
+    if (scorekeeper || view.isFinished || typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("report") !== "1") return;
+    const frame = requestAnimationFrame(() => {
+      url.searchParams.delete("report");
+      window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
+      setReportOpen(true);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [scorekeeper, view.isFinished]);
+
   if (scorekeeper && !session.isAdmin) {
     return <UnlockForm slug={slug} name={view.tournament.name} unlock={session.unlock} showDemoHint={showDemoHint} />;
   }
 
   const enterScore = (match: Match) => {
     setDetailMatch(null);
+    setReportOpen(false);
     setEntryMatch(match);
   };
-  const openMatch = (match: Match) => (canEdit && !match.result ? enterScore(match) : setDetailMatch(match));
+  // Clicking any unplayed match on an active tournament goes straight to score entry;
+  // played matches (or finished tournaments) open match details & history.
+  const openMatch = (match: Match) => (!match.result && !view.isFinished ? enterScore(match) : setDetailMatch(match));
 
   const panel = (mobile: MobileTab, desktop?: DesktopTab | "always") =>
     cn(mobileTab !== mobile && "max-lg:hidden", desktop !== "always" && desktop !== desktopTab && "lg:hidden");
 
-  const quickAction =
-    !scorekeeper && !view.isFinished ? mobileQuickAction(view, player.me?.team.id ?? null, player.watching) : null;
+  const myTeamId = scorekeeper ? null : (player.me?.team.id ?? null);
+  const featuredMatchId = !scorekeeper && !player.me ? (view.next?.id ?? null) : null;
+  const quickAction = !scorekeeper && !view.isFinished ? mobileQuickAction(view, myTeamId) : null;
 
   return (
     <>
@@ -100,6 +119,7 @@ export function TournamentApp({
         connection={connection}
         mode={mode}
         onSwitch={() => setSwitcherOpen(true)}
+        onShare={() => setShareOpen(true)}
         onStatus={() => setStatusOpen(true)}
         onLock={() => session.lock.mutate()}
       />
@@ -107,12 +127,15 @@ export function TournamentApp({
       <ChampionBanner view={view} />
 
       <div className="container-site">
-        <div className="grid-site items-start gap-y-10">
+        <div className="grid-site items-start gap-y-8">
           <div ref={panelRef} className="col-span-12 lg:col-span-7">
             {scorekeeper ? (
               <ScorekeeperPanel
                 view={view}
                 canEdit={canEdit}
+                onShare={() => setShareOpen(true)}
+                onFinish={() => setStatusOpen(true)}
+                onEnterScore={enterScore}
                 onRevert={(event, match) => {
                   if (!event.before) return;
                   // Signed by the role: only the PIN holder can see this button.
@@ -131,17 +154,24 @@ export function TournamentApp({
                 onPick={() => setWhoOpen(true)}
                 onRename={() => setRenameOpen(true)}
                 onEnterScore={enterScore}
+                onOpenReport={() => setReportOpen(true)}
                 onOpenMatch={setDetailMatch}
               />
             )}
           </div>
           <div className="col-span-12 lg:col-span-4 lg:col-start-9">
-            <OnTheTable view={view} onSelectMatch={openMatch} />
+            <OnTheTable
+              view={view}
+              featuredMatchId={featuredMatchId}
+              onSelectMatch={setDetailMatch}
+              onEnterScore={openMatch}
+              onSelectTeam={setTeam}
+            />
           </div>
         </div>
 
         <Tabs
-          className="mt-14 lg:hidden"
+          className="mt-12 lg:hidden"
           value={mobileTab}
           onChange={setMobileTab}
           items={[
@@ -153,28 +183,33 @@ export function TournamentApp({
           ]}
         />
 
-        <div className="grid-site mt-8 gap-y-16 lg:mt-20">
+        <div className="grid-site mt-8 gap-y-16 lg:mt-16">
           <section
             id="panel-standings"
             aria-label="Standings"
-            className={cn("col-span-12 xl:col-span-5", panel("standings", "always"))}
+            className={cn("col-span-12 xl:col-span-6", panel("standings", "always"))}
           >
             <h2 className="kicker mb-4 max-lg:hidden">Standings</h2>
-            <Leaderboard view={view} onTeamClick={setTeam} highlightTeamId={player.me?.team.id} />
+            <Leaderboard view={view} onTeamClick={setTeam} highlightTeamId={myTeamId} />
           </section>
           <section
             id="panel-grid"
             aria-label="Results grid"
-            className={cn("col-span-12 xl:col-span-7", panel("grid", "always"))}
+            className={cn("col-span-12 xl:col-span-6", panel("grid", "always"))}
           >
             <h2 className="kicker mb-4 max-lg:hidden">Results grid</h2>
-            <ResultsMatrix view={view} onSelectMatch={openMatch} canEdit={canEdit} />
+            <ResultsMatrix
+              view={view}
+              highlightTeamId={myTeamId}
+              onSelectMatch={openMatch}
+              canEnter={!view.isFinished}
+            />
             <GridLegend view={view} />
           </section>
         </div>
 
         <Tabs
-          className="mt-20 hidden lg:flex"
+          className="mt-16 hidden lg:flex"
           value={desktopTab}
           onChange={setDesktopTab}
           items={[
@@ -189,7 +224,7 @@ export function TournamentApp({
             <MatchList
               view={view}
               canEdit={canEdit}
-              myTeamId={scorekeeper ? null : (player.me?.team.id ?? null)}
+              myTeamId={myTeamId}
               onSelect={setDetailMatch}
               onEnterResult={enterScore}
             />
@@ -211,7 +246,7 @@ export function TournamentApp({
         <QuickActionBar
           label={quickAction.label}
           detail={quickAction.detail}
-          onClick={() => (quickAction.match ? enterScore(quickAction.match) : setWhoOpen(true))}
+          onClick={() => (quickAction.match ? enterScore(quickAction.match) : setReportOpen(true))}
         />
       ) : null}
 
@@ -222,6 +257,13 @@ export function TournamentApp({
         onClose={() => setDetailMatch(null)}
         onEdit={enterScore}
       />
+      <QuickReportSheet
+        open={reportOpen}
+        view={view}
+        myTeamId={myTeamId}
+        onClose={() => setReportOpen(false)}
+        onSelectMatch={enterScore}
+      />
       <ScoreEntrySheet
         match={entryMatch ? (view.matches.find((m) => m.id === entryMatch.id) ?? entryMatch) : null}
         view={view}
@@ -230,19 +272,27 @@ export function TournamentApp({
         onSubmit={(submission) => record.mutate(submission)}
         onRemove={(submission) => clear.mutate(submission)}
       />
-      <TeamSheet team={team} view={view} onClose={() => setTeam(null)} />
+      <TeamSheet
+        team={team ? (view.teamsById.get(team.id) ?? team) : null}
+        view={view}
+        isMyTeam={Boolean(team && myTeamId && team.id === myTeamId)}
+        onClose={() => setTeam(null)}
+        onSelectMatch={openMatch}
+        onRename={() => setRenameOpen(true)}
+      />
       <WhoAreYouSheet
         open={whoOpen}
         teams={view.teams}
         me={player.me}
+        canRename={!view.isFinished}
         onClose={() => setWhoOpen(false)}
         onChoose={player.choose}
         onWatch={player.watch}
         renaming={rename.isPending}
-        onRename={(team, name, actor) => rename.mutate({ teamId: team.id, name, actor })}
+        onRename={(targetTeam, name, actor) => rename.mutate({ teamId: targetTeam.id, name, actor })}
       />
       <TeamNameSheet
-        team={renameOpen ? (player.me?.team ?? null) : null}
+        team={renameOpen && !view.isFinished ? (player.me?.team ?? null) : null}
         pending={rename.isPending}
         onClose={() => setRenameOpen(false)}
         onSave={(name) => {
@@ -252,6 +302,13 @@ export function TournamentApp({
             { onSuccess: () => setRenameOpen(false) },
           );
         }}
+      />
+      <ShareSheet
+        open={shareOpen}
+        slug={slug}
+        name={view.tournament.name}
+        isFinished={view.isFinished}
+        onClose={() => setShareOpen(false)}
       />
       <TournamentSwitcher open={switcherOpen} currentSlug={slug} onClose={() => setSwitcherOpen(false)} />
       {scorekeeper ? (
@@ -277,6 +334,7 @@ function Header({
   connection,
   mode,
   onSwitch,
+  onShare,
   onStatus,
   onLock,
 }: {
@@ -284,6 +342,7 @@ function Header({
   connection: ConnectionStatus;
   mode: "public" | "admin";
   onSwitch: () => void;
+  onShare: () => void;
   onStatus: () => void;
   onLock: () => void;
 }) {
@@ -292,8 +351,8 @@ function Header({
   const format = `${tournament.format.legs === 2 ? "Double" : "Single"} round-robin · first to ${tournament.format.targetScore}`;
 
   return (
-    <header className="container-site pt-4 pb-8 md:pt-10 md:pb-12">
-      <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 t-small text-muted">
+    <header className="container-site pt-4 pb-6 md:pt-9 md:pb-10">
+      <div className="mb-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 t-small text-muted">
         {view.isFinished ? <span>Finished</span> : <LiveDot status={connection} />}
         <span className="tabular">
           {progress.played} of {progress.total} played
@@ -306,7 +365,7 @@ function Header({
         ) : null}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <button
           type="button"
           onClick={onSwitch}
@@ -319,8 +378,11 @@ function Header({
             className="shrink-0 text-muted transition-transform duration-300 group-hover:translate-y-0.5 group-hover:text-fg"
           />
         </button>
-        <div className="flex flex-wrap gap-2">
-          <ButtonLink href={`/t/${slug}/screen`} variant="outline" size="sm">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" onClick={onShare}>
+            <Share /> Share
+          </Button>
+          <ButtonLink href={`/t/${slug}/screen`} variant="outline" size="sm" className="max-sm:hidden">
             <Screen /> Screen mode
           </ButtonLink>
           {mode === "public" ? (
@@ -329,6 +391,9 @@ function Header({
             </ButtonLink>
           ) : (
             <>
+              <ButtonLink href={`/t/${slug}`} variant="ghost" size="sm" className="text-muted">
+                <ArrowLeft /> Player view
+              </ButtonLink>
               <Button variant="outline" size="sm" onClick={onStatus}>
                 {view.isFinished ? "Reopen" : "Finish tournament"}
               </Button>
@@ -351,23 +416,37 @@ function Header({
 }
 
 function GridLegend({ view }: { view: TournamentView }) {
+  const hasEditedScore = view.matches.some((m) => m.result !== null && m.editCount > 0);
   return (
     <p className="mt-4 t-small text-muted">
       Read across: the row team&apos;s score first. Filled cells are wins.
-      {view.matches.some((m) => m.editCount > 0) ? " A yellow dot marks an edited score — tap it to see why." : null}
+      {!view.isFinished ? " Tap an open cell to enter a score." : null}
+      {hasEditedScore ? " A yellow dot marks an edited score — tap it to see why." : null}
     </p>
   );
 }
 
 type QuickAction = { label: string; detail?: string; match?: Match };
 
-/** The one thing a player most likely wants to do next, kept in reach on phones. */
-function mobileQuickAction(view: TournamentView, teamId: string | null, watching: boolean): QuickAction | null {
-  if (!teamId) return watching ? null : { label: "Pick your name", detail: "to enter scores" };
-  const [next] = teamQueue(view.matches, teamId);
-  if (!next) return null;
-  const opponentId = next.match.homeTeamId === teamId ? next.match.awayTeamId : next.match.homeTeamId;
-  return { label: "Enter score", detail: `vs ${view.teamsById.get(opponentId)?.name}`, match: next.match };
+/** The one thing a player or spectator most likely wants to do next, kept in reach on phones. */
+function mobileQuickAction(view: TournamentView, teamId: string | null): QuickAction | null {
+  if (teamId) {
+    const [next] = teamQueue(view.matches, teamId);
+    if (next) {
+      const opponent = view.teamsById.get(opponentOf(next.match, teamId));
+      return { label: "Enter score", detail: opponent ? `vs ${opponent.name}` : undefined, match: next.match };
+    }
+  }
+  if (view.next) {
+    const home = view.teamsById.get(view.next.homeTeamId);
+    const away = view.teamsById.get(view.next.awayTeamId);
+    return {
+      label: "Enter score",
+      detail: home && away ? `${home.shortName} vs ${away.shortName}` : undefined,
+      match: view.next,
+    };
+  }
+  return null;
 }
 
 function QuickActionBar({ label, detail, onClick }: { label: string; detail?: string; onClick: () => void }) {

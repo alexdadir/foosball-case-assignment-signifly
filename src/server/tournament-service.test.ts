@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ClearResultSchema, RecordResultSchema, type TournamentChangedEvent } from "@/contracts";
+import { ClearResultSchema, CreateTournamentSchema, RecordResultSchema, type TournamentChangedEvent } from "@/contracts";
 import { AppError } from "./errors";
 import { MemoryTournamentRepository } from "./repositories/memory-repository";
 import { createTournamentService } from "./tournament-service";
@@ -183,5 +183,34 @@ describe("score change contract", () => {
     );
     expect(ClearResultSchema.safeParse({ expectedVersion: 2, actor: "Alex" }).success).toBe(false);
     expect(ClearResultSchema.safeParse({ expectedVersion: 2, actor: "Alex", reason: "Wrong match" }).success).toBe(true);
+  });
+
+  it("allows tournament names up to 60 characters and distinguishes same-team duplicate players", () => {
+    const longName = "Signifly Annual Autumn Table Foosball Championship 2026";
+    expect(longName.length).toBeGreaterThan(40);
+    expect(longName.length).toBeLessThanOrEqual(60);
+
+    const valid = CreateTournamentSchema.safeParse({
+      name: longName,
+      pin: "1234",
+      format: { targetScore: 10, legs: 1 },
+      teams: [
+        { name: "", members: ["Ann", "Bo"], color: "green" },
+        { name: "", members: ["Cy", "Di"], color: "pink" },
+      ],
+    });
+    expect(valid.success).toBe(true);
+
+    const dupSameTeam = CreateTournamentSchema.safeParse({
+      name: "Cup",
+      pin: "1234",
+      format: { targetScore: 10, legs: 1 },
+      teams: [
+        { name: "", members: ["Alex", "alex"], color: "green" },
+        { name: "", members: ["Cy"], color: "pink" },
+      ],
+    });
+    expect(dupSameTeam.success).toBe(false);
+    expect(dupSameTeam.error?.issues[0]?.message).toBe("Player names on a team must be different");
   });
 });

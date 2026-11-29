@@ -163,10 +163,47 @@ test("the API refuses anonymous changes and edits without a reason", async ({ re
   expect((await noReason.json()).error.message).toMatch(/why/);
 });
 
-test("the admin page asks for the PIN and rejects a wrong one", async ({ page }) => {
-  await page.goto("/t/autumn-cup-2026/admin");
+test("the admin page asks for the PIN and rejects a wrong one", async ({ page }, testInfo) => {
+  const path = await createTournament(page, `E2E pin ${testInfo.project.name} ${Date.now()}`);
+  await page.getByRole("button", { name: "Lock scorekeeper mode" }).click();
   await expect(page.getByText("Enter the tournament PIN")).toBeVisible();
-  await page.getByPlaceholder("••••").fill("9999");
+  await page.getByRole("textbox", { name: "PIN" }).fill("9999");
   await page.getByRole("button", { name: "Unlock" }).click();
   await expect(page.getByText("That PIN doesn't match this tournament.")).toBeVisible();
+  await page.getByRole("textbox", { name: "PIN" }).fill("2468");
+  await page.getByRole("button", { name: "Unlock" }).click();
+  await expect(page.getByText("Scorekeeper mode")).toBeVisible();
+  // Return to player view works without locking.
+  await page.getByRole("link", { name: "Player view" }).click();
+  await page.waitForURL(new RegExp(`${path}$`));
+});
+
+test("anyone can report a score right away without picking their name first, and QR ?report=1 opens the match picker", async ({
+  page,
+}, testInfo) => {
+  const path = await createTournament(page, `E2E quick ${testInfo.project.name} ${Date.now()}`);
+
+  // Freshly created tournament lands on a Ready-to-play launchpad with Share & QR.
+  await expect(page.getByText("Ready to play")).toBeVisible();
+
+  // Visit public dashboard with zero setup: "Enter score" is immediately available.
+  await page.goto(path);
+  await page.getByRole("button", { name: "Enter score" }).first().click();
+  const sheet = await enterScore(page, /Rod Rockets/, 6);
+  // Sign with one tap using the match's player chips.
+  await sheet.locator('[aria-label="Players in this match"]').getByRole("button").first().click();
+  await sheet.getByRole("button", { name: "Save score" }).click();
+  await expect(page.getByRole("status").getByText(/^Saved ·/)).toBeVisible();
+
+  // Clicking an unplayed match in the grid goes straight to score entry (no empty history detour).
+  if (testInfo.project.name === "phone") {
+    await page.getByRole("tab", { name: "Grid" }).click();
+  }
+  await page.getByRole("button", { name: /not played yet/ }).first().click();
+  await expect(page.getByRole("dialog").getByText("Who won?")).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+
+  // Scanning the TV QR code (`?report=1`) opens the match picker straight away.
+  await page.goto(`${path}?report=1`);
+  await expect(page.getByRole("dialog").getByText("Which match did you play?")).toBeVisible();
 });

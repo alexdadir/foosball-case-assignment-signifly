@@ -64,6 +64,7 @@ describe("computeStandings", () => {
     const b = table.findIndex((r) => r.team.id === "B");
     expect(a).toBeLessThan(b);
     expect(table[a].tiebreak?.reason).toBe("head_to_head");
+    expect(table[b].tiebreakBehind).toEqual({ under: "A", reason: "head_to_head" });
   });
 
   it("shares a rank when teams are level on every tiebreaker", () => {

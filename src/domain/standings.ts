@@ -19,9 +19,11 @@ export type StandingRow = {
   form: Outcome[];
   /** Set when this team is level on points with the next team but ranked above it. */
   tiebreak: { over: string; reason: TiebreakReason } | null;
+  /** Set when this team is level on points with the previous team but ranked below it. */
+  tiebreakBehind: { under: string; reason: TiebreakReason } | null;
 };
 
-type Stats = Omit<StandingRow, "rank" | "sharedRank" | "tiebreak">;
+type Stats = Omit<StandingRow, "rank" | "sharedRank" | "tiebreak" | "tiebreakBehind">;
 
 export const TIEBREAK_ORDER = [
   "Points",
@@ -97,11 +99,17 @@ export function computeStandings(
       tiebreak = { over: next.team.id, reason: firstDifference(keys, next.keys) };
     }
 
+    let tiebreakBehind: StandingRow["tiebreakBehind"] = null;
+    if (prev && prev.keys[0] === keys[0] && !tiedWithPrev) {
+      tiebreakBehind = { under: prev.team.id, reason: firstDifference(prev.keys, keys) };
+    }
+
     return {
       ...row,
       rank: tiedWithPrev ? firstOfGroup + 1 : index + 1,
       sharedRank: tiedWithPrev || tiedWithNext,
       tiebreak,
+      tiebreakBehind,
     };
   });
 }

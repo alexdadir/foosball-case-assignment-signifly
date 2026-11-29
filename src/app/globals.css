@@ -300,8 +300,8 @@
     background: var(--theme-line);
     transform-origin: left;
     transition: background-color 0.3s ease;
-    animation: line-draw 1s var(--ease-line) both;
-    animation-delay: calc(0.3s + var(--i, 0) * 60ms);
+    animation: line-draw 0.55s var(--ease-line) both;
+    animation-delay: calc(0.05s + var(--i, 0) * 28ms);
   }
   .hairline-soft::before {
     opacity: 0.18;

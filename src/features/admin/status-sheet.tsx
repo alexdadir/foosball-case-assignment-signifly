@@ -19,7 +19,8 @@ export function StatusSheet({
 }) {
   const remaining = view.progress.total - view.progress.played;
   const finishing = !view.isFinished;
-  const leader = view.standings[0];
+  const champions = view.standings.filter((r) => r.rank === 1);
+  const championNames = champions.map((c) => c.team.name).join(" & ");
 
   return (
     <Sheet
@@ -32,11 +33,16 @@ export function StatusSheet({
         {finishing ? (
           <>
             <p className="t-medium">
-              Results will be locked and {leader && view.progress.played > 0 ? `${leader.team.name} crowned champions` : "the final table shown"} on every screen.
+              Results will be locked and{" "}
+              {champions.length > 0 && view.progress.played > 0
+                ? `${championNames} crowned ${champions.length > 1 ? "co-champions" : "champions"}`
+                : "the final table shown"}{" "}
+              on every screen.
             </p>
             {remaining > 0 ? (
               <p className="rounded-xs bg-pink px-4 py-3 t-regular text-black">
-                {remaining} {remaining === 1 ? "match hasn't" : "matches haven't"} been played yet. They&apos;ll stay unplayed.
+                {remaining} {remaining === 1 ? "match hasn't" : "matches haven't"} been played yet. They&apos;ll stay
+                unplayed.
               </p>
             ) : null}
           </>

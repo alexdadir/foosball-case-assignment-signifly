@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { tournamentClient } from "@/client/api/tournament-client";
 import { CreateTournamentSchema, MAX_TEAMS, MIN_TEAMS, type CreateTournamentInput } from "@/contracts";
 import {
@@ -26,6 +26,7 @@ const emptyTeam = (key: number): TeamDraft => ({ key, name: "", player1: "", pla
 
 export function CreateTournamentForm() {
   const router = useRouter();
+  const formRef = useRef<HTMLFormElement>(null);
   const [name, setName] = useState("");
   const [teams, setTeams] = useState<TeamDraft[]>(() => [0, 1, 2, 3].map(emptyTeam));
   const [nextKey, setNextKey] = useState(4);
@@ -84,7 +85,15 @@ export function CreateTournamentForm() {
     event.preventDefault();
     setSubmitted(true);
     setServerError(null);
-    if (!parsed.success) return;
+    if (!parsed.success) {
+      // Scroll to and focus the first invalid field once aria-invalid renders.
+      requestAnimationFrame(() => {
+        const invalid = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+        invalid?.scrollIntoView({ behavior: "smooth", block: "center" });
+        invalid?.focus({ preventScroll: true });
+      });
+      return;
+    }
     setPending(true);
     try {
       const { slug } = await tournamentClient.create(parsed.data);
@@ -98,7 +107,7 @@ export function CreateTournamentForm() {
   const total = matchCount(teams.length, legs);
 
   return (
-    <form onSubmit={submit} noValidate className="container-site pb-40">
+    <form ref={formRef} onSubmit={submit} noValidate className="container-site pb-40">
       <Section number="01" title="Name it">
         <Field label="Tournament name" error={error("name")}>
           <Input
@@ -119,83 +128,90 @@ export function CreateTournamentForm() {
           <>
             {teams.length} of {MAX_TEAMS} · tap a tile to change its colour.
             <br />
-            Names are optional: a team without one goes by its players, like &ldquo;Alex &amp; Signe&rdquo;.
+            Just add the players — team names are optional and default to &ldquo;Alex &amp; Signe&rdquo;.
           </>
         }
       >
         <ul>
           <AnimatePresence initial={false}>
-            {teams.map((team, i) => (
-              <motion.li
-                key={team.key}
-                layout
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: "auto" }}
-                exit={{ opacity: 0, height: 0 }}
-                transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-                className="hairline hairline-soft overflow-hidden"
-              >
-                <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-4 gap-y-4 py-5 md:grid-cols-[auto_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
-                  <button
-                    type="button"
-                    onClick={() => cycleColor(team)}
-                    className="mt-3 transition-transform active:scale-90"
-                    aria-label={`Change colour for team ${i + 1}`}
-                  >
-                    <Monogram
-                      team={{
-                        name: resolvedNames[i],
-                        shortName: resolvedNames[i] ? shortNames[i] : String(i + 1),
-                        color: team.color,
-                      }}
-                      size="md"
-                    />
-                  </button>
-                  <Field label={`Team ${i + 1} name`} error={error(`teams.${i}.name`)}>
-                    <Input
-                      value={team.name}
-                      onChange={(e) => updateTeam(team.key, { name: e.target.value })}
-                      placeholder={defaultTeamName([team.player1, team.player2]) || "Optional"}
-                      maxLength={40}
-                      invalid={Boolean(error(`teams.${i}.name`))}
-                    />
-                  </Field>
-                  <button
-                    type="button"
-                    onClick={() => setTeams((all) => all.filter((t) => t.key !== team.key))}
-                    disabled={teams.length <= MIN_TEAMS}
-                    className="order-none mt-3 inline-flex size-10 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface hover:text-fg disabled:opacity-25 md:order-last"
-                    aria-label={`Remove team ${i + 1}`}
-                  >
-                    <Close />
-                  </button>
-                  <Field
-                    label="Player 1"
-                    error={error(`teams.${i}.members`) ?? error(`teams.${i}.members.0`)}
-                    className="col-span-3 col-start-1 md:col-span-1 md:col-start-auto"
-                  >
-                    <Input
-                      value={team.player1}
-                      onChange={(e) => updateTeam(team.key, { player1: e.target.value })}
-                      placeholder="Name"
-                      maxLength={40}
-                    />
-                  </Field>
-                  <Field
-                    label="Player 2 (optional)"
-                    error={error(`teams.${i}.members.1`)}
-                    className="col-span-3 col-start-1 md:col-span-1 md:col-start-auto"
-                  >
-                    <Input
-                      value={team.player2}
-                      onChange={(e) => updateTeam(team.key, { player2: e.target.value })}
-                      placeholder="Name"
-                      maxLength={40}
-                    />
-                  </Field>
-                </div>
-              </motion.li>
-            ))}
+            {teams.map((team, i) => {
+              const p1Error = error(`teams.${i}.members`) ?? error(`teams.${i}.members.0`);
+              const p2Error = error(`teams.${i}.members.1`);
+              const nameError = error(`teams.${i}.name`);
+              return (
+                <motion.li
+                  key={team.key}
+                  layout
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: "auto" }}
+                  exit={{ opacity: 0, height: 0 }}
+                  transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+                  className="hairline hairline-soft overflow-hidden"
+                >
+                  <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-4 gap-y-4 py-5 md:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto]">
+                    <button
+                      type="button"
+                      onClick={() => cycleColor(team)}
+                      className="mt-3 transition-transform active:scale-90"
+                      aria-label={`Change colour for team ${i + 1}`}
+                    >
+                      <Monogram
+                        team={{
+                          name: resolvedNames[i],
+                          shortName: resolvedNames[i] ? shortNames[i] : String(i + 1),
+                          color: team.color,
+                        }}
+                        size="md"
+                      />
+                    </button>
+                    <Field label="Player 1" error={p1Error}>
+                      <Input
+                        value={team.player1}
+                        onChange={(e) => updateTeam(team.key, { player1: e.target.value })}
+                        placeholder="Name"
+                        maxLength={40}
+                        invalid={Boolean(p1Error)}
+                      />
+                    </Field>
+                    <button
+                      type="button"
+                      onClick={() => setTeams((all) => all.filter((t) => t.key !== team.key))}
+                      disabled={teams.length <= MIN_TEAMS}
+                      className="order-none mt-3 inline-flex size-10 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface hover:text-fg disabled:opacity-25 md:order-last"
+                      aria-label={`Remove team ${i + 1}`}
+                    >
+                      <Close />
+                    </button>
+                    <Field
+                      label="Player 2 (optional)"
+                      error={p2Error}
+                      className="col-span-3 col-start-1 md:col-span-1 md:col-start-auto"
+                    >
+                      <Input
+                        value={team.player2}
+                        onChange={(e) => updateTeam(team.key, { player2: e.target.value })}
+                        placeholder="Name"
+                        maxLength={40}
+                        invalid={Boolean(p2Error)}
+                      />
+                    </Field>
+                    <Field
+                      label={`Team ${i + 1} name`}
+                      error={nameError}
+                      className="col-span-3 col-start-1 md:col-span-1 md:col-start-auto"
+                    >
+                      <Input
+                        value={team.name}
+                        onChange={(e) => updateTeam(team.key, { name: e.target.value })}
+                        placeholder={defaultTeamName([team.player1, team.player2]) || "Optional"}
+                        maxLength={40}
+                        invalid={Boolean(nameError)}
+                      />
+                    </Field>
+                  </div>
+                </motion.li>
+              );
+            })}
           </AnimatePresence>
         </ul>
         <Button variant="outline" onClick={addTeam} disabled={teams.length >= MAX_TEAMS} className="mt-6">

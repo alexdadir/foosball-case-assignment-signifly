@@ -100,3 +100,15 @@ export const Moon = (p: IconProps) => (
     <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z" />
   </Icon>
 );
+export const Share = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M12 3v12M7.5 7.5 12 3l4.5 4.5" />
+    <path d="M5 14v6h14v-6" />
+  </Icon>
+);
+export const Copy = (p: IconProps) => (
+  <Icon {...p}>
+    <rect x="9" y="9" width="11" height="11" />
+    <path d="M5 15H4V4h11v1" />
+  </Icon>
+);

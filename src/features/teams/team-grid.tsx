@@ -1,10 +1,12 @@
 "use client";
 
 import type { TournamentView } from "@/client/hooks/use-tournament-view";
-import { involves, membersLabel, opponentOf, perspective, type Team } from "@/domain";
+import { hasDefaultName, involves, membersLabel, opponentOf, perspective, type Match, type Team } from "@/domain";
+import { Button } from "@/ui/button";
 import { cn } from "@/ui/cn";
 import { Monogram } from "@/ui/monogram";
 import { Sheet } from "@/ui/sheet";
+import { describeTiebreak } from "../leaderboard/leaderboard";
 
 export function TeamGrid({ view, onSelect }: { view: TournamentView; onSelect: (team: Team) => void }) {
   return (
@@ -32,9 +34,24 @@ export function TeamGrid({ view, onSelect }: { view: TournamentView; onSelect: (
   );
 }
 
-export function TeamSheet({ team, view, onClose }: { team: Team | null; view: TournamentView; onClose: () => void }) {
+export function TeamSheet({
+  team,
+  view,
+  isMyTeam = false,
+  onClose,
+  onSelectMatch,
+  onRename,
+}: {
+  team: Team | null;
+  view: TournamentView;
+  isMyTeam?: boolean;
+  onClose: () => void;
+  onSelectMatch?: (match: Match) => void;
+  onRename?: () => void;
+}) {
   const row = team ? view.standings.find((r) => r.team.id === team.id) : undefined;
   const fixtures = team ? view.matches.filter((m) => involves(m, team.id)).sort((a, b) => a.order - b.order) : [];
+  const tiebreakNote = row && view.progress.played > 0 ? describeTiebreak(row, view.teamsById) : null;
 
   return (
     <Sheet
@@ -44,18 +61,36 @@ export function TeamSheet({ team, view, onClose }: { team: Team | null; view: To
       title={team?.name ?? ""}
     >
       {team && row ? (
-        <div className="space-y-10">
-          <div className="flex items-center gap-5">
-            <Monogram team={team} size="xl" />
-            <div>
-              <p className="kicker">Players</p>
-              {team.members.map((m) => (
-                <p key={m} className="t-large">
-                  {m}
-                </p>
-              ))}
+        <div className="space-y-8">
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-4">
+              <Monogram team={team} size="xl" />
+              <div>
+                <p className="kicker">Players</p>
+                {team.members.map((m) => (
+                  <p key={m} className="t-large">
+                    {m}
+                  </p>
+                ))}
+              </div>
             </div>
+            {isMyTeam && !view.isFinished && onRename ? (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  onClose();
+                  onRename();
+                }}
+              >
+                {hasDefaultName(team) ? "Name team" : "Rename"}
+              </Button>
+            ) : null}
           </div>
+
+          {tiebreakNote ? (
+            <p className="rounded-xs bg-surface px-4 py-3 t-small text-muted">{tiebreakNote}</p>
+          ) : null}
 
           <dl className="grid grid-cols-4 gap-4 text-center">
             {[
@@ -77,10 +112,18 @@ export function TeamSheet({ team, view, onClose }: { team: Team | null; view: To
               {fixtures.map((match) => {
                 const opponent = view.teamsById.get(opponentOf(match, team.id))!;
                 const p = perspective(match, team.id);
-                return (
-                  <li key={match.id} className="hairline hairline-soft flex items-center gap-3 py-3">
+                const interactive = Boolean(onSelectMatch && (p || !view.isFinished));
+                const content = (
+                  <>
                     <Monogram team={opponent} size="sm" />
-                    <span className="min-w-0 flex-1 truncate">{opponent.name}</span>
+                    <span className="min-w-0 flex-1 truncate text-left">
+                      <span className={cn(interactive && "hover-line", "block w-fit max-w-full truncate")}>
+                        {opponent.name}
+                      </span>
+                      {membersLabel(opponent) !== opponent.name ? (
+                        <span className="block truncate t-small text-muted">{membersLabel(opponent)}</span>
+                      ) : null}
+                    </span>
                     {p ? (
                       <span
                         className={cn(
@@ -91,9 +134,28 @@ export function TeamSheet({ team, view, onClose }: { team: Team | null; view: To
                         {p.outcome === "win" ? "W" : "L"} {p.goalsFor}–{p.goalsAgainst}
                       </span>
                     ) : (
-                      <span className="t-small text-muted">
-                        {match.id === view.next?.id ? "Next up" : "To play"}
+                      <span className="rounded-full border border-fg/20 px-3 py-1 t-small text-muted group-hover:border-fg group-hover:text-fg">
+                        {view.isFinished ? "Unplayed" : match.id === view.next?.id ? "Next · score" : "Enter score"}
                       </span>
+                    )}
+                  </>
+                );
+
+                return (
+                  <li key={match.id} className="hairline hairline-soft">
+                    {interactive ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onSelectMatch!(match);
+                        }}
+                        className="group flex w-full items-center gap-3 py-3 transition-colors"
+                      >
+                        {content}
+                      </button>
+                    ) : (
+                      <div className="flex items-center gap-3 py-3">{content}</div>
                     )}
                   </li>
                 );

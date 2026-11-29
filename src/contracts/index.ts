@@ -27,7 +27,7 @@ import { resolveTeamNames } from "@/domain/teams";
 export const MAX_TEAMS = 8;
 export const MIN_TEAMS = 2;
 
-const name = z.string().trim().min(1, "Required").max(40, "Keep it under 40 characters");
+const tournamentName = z.string().trim().min(1, "Required").max(60, "Keep it under 60 characters");
 const actor = z.string().trim().max(40).optional();
 /** Score changes are open to everyone, but never anonymous. */
 const signedBy = z.string().trim().min(1, "Add your name").max(40, "Keep it under 40 characters");
@@ -86,7 +86,7 @@ export const CreateTeamSchema = z.object({
 
 export const CreateTournamentSchema = z
   .object({
-    name: name.max(60),
+    name: tournamentName,
     pin: z.string().regex(/^\d{4,8}$/, "PIN is 4–8 digits"),
     format: z.object({
       targetScore: z.number().int().min(3).max(20),
@@ -106,10 +106,11 @@ export const CreateTournamentSchema = z
     players.forEach((p, i) => {
       const first = players.findIndex((q) => q.m === p.m);
       if (first !== i) {
+        const sameTeam = players[first].ti === p.ti;
         ctx.addIssue({
           code: "custom",
           path: ["teams", p.ti, "members", p.mi],
-          message: "A player can only be on one team",
+          message: sameTeam ? "Player names on a team must be different" : "A player can only be on one team",
         });
       }
     });
