@@ -56,6 +56,13 @@ async function enterScore(page: Page, winner: RegExp, loserGoals: number) {
   return sheet;
 }
 
+/** Reporting your own match celebrates it; this closes the moment so the page is usable again. */
+async function closeCelebration(page: Page) {
+  const celebration = page.getByTestId("celebration");
+  await celebration.getByRole("button", { name: /Thanks!|Got it/ }).click();
+  await expect(celebration).toHaveCount(0);
+}
+
 /** Opens the details of the one played match from the match list (a tab on phones). */
 async function openPlayedMatch(page: Page) {
   await page.getByRole("tab", { name: "Matches" }).filter({ visible: true }).first().click();
@@ -80,13 +87,16 @@ test("a score entered by a player appears on every screen", async ({ page, brows
   await expect(sheet.getByLabel("Your name")).toHaveValue("Ann");
   await sheet.getByRole("button", { name: "Save score" }).click();
   await expect(page.getByText(/^Saved ·/)).toBeVisible();
+  // Her own match, her win: the moment is hers.
+  await expect(page.getByTestId("celebration").getByRole("heading", { name: "What a start." })).toBeVisible();
 
   // The screen updates without a reload: announcement + grid.
   await expect(screen.getByText("Rod Rockets win")).toBeVisible({ timeout: 10_000 });
   await expect(screen.getByLabel(/Rod Rockets 10, .* 7 — win/).first()).toBeVisible();
 
-  // Undo puts it back everywhere.
+  // Undo puts it back everywhere — and the celebration bows out with it.
   await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByTestId("celebration")).toHaveCount(0);
   await expect(screen.getByText("No results yet")).toBeVisible({ timeout: 10_000 });
   await close();
 });
@@ -98,6 +108,7 @@ test("changing a score needs a reason and a name, and shows as edited", async ({
   await page.getByRole("button", { name: "Enter score" }).first().click();
   await (await enterScore(page, /Rod Rockets/, 7)).getByRole("button", { name: "Save score" }).click();
   await expect(page.getByText(/^Saved ·/)).toBeVisible();
+  await closeCelebration(page);
 
   const { screen, close } = await openScreen(browser, path);
 
@@ -196,6 +207,7 @@ test("anyone can report a score right away without picking their name first, and
   await sheet.locator('[aria-label="Players in this match"]').getByRole("button").first().click();
   await sheet.getByRole("button", { name: "Save score" }).click();
   await expect(page.getByRole("status").getByText(/^Saved ·/)).toBeVisible();
+  await closeCelebration(page);
 
   // Clicking an unplayed match in the grid goes straight to score entry (no empty history detour).
   if (testInfo.project.name === "phone") {
@@ -208,4 +220,79 @@ test("anyone can report a score right away without picking their name first, and
   // Scanning the TV QR code (`?report=1`) opens the match picker straight away.
   await page.goto(`${path}?report=1`);
   await expect(page.getByRole("dialog").getByText("Which match did you play?")).toBeVisible();
+});
+
+test("reporting your own match celebrates a win and encourages after a loss — but not for anyone else", async ({
+  page,
+}, testInfo) => {
+  const path = await createTournament(page, `E2E cheers ${testInfo.project.name} ${Date.now()}`);
+  await page.goto(path);
+  await pickName(page, "Ann");
+  const celebration = page.getByTestId("celebration");
+
+  // A win: the black stage, confetti and a cheer. Escape closes it.
+  await page.getByRole("button", { name: "Enter score" }).first().click();
+  await (await enterScore(page, /Rod Rockets/, 4)).getByRole("button", { name: "Save score" }).click();
+  await expect(celebration.getByRole("status")).toHaveAttribute("data-outcome", "win");
+  await expect(celebration.getByRole("heading", { name: "What a start." })).toBeVisible();
+  await expect(celebration.locator("canvas")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(celebration).toHaveCount(0);
+
+  // A loss: no confetti, kind words, and the next chance to bounce back.
+  await page.getByRole("button", { name: "Enter score" }).first().click();
+  await (await enterScore(page, /Goal Diggers|Spin City|Gus & Hal/, 6)).getByRole("button", { name: "Save score" }).click();
+  await expect(celebration.getByRole("status")).toHaveAttribute("data-outcome", "loss");
+  await expect(celebration.locator("canvas")).toHaveCount(0);
+  await expect(celebration.getByText(/Bounce back|last match/)).toBeVisible();
+  await closeCelebration(page);
+
+  // Reporting a match you only watched just gets the usual toast.
+  await page.getByRole("button", { name: "Any match" }).first().click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button")
+    .filter({ hasText: /Goal Diggers|Spin City|Gus & Hal/, hasNotText: /Rod Rockets/ })
+    .first()
+    .click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("button", { name: /Goal Diggers|Spin City|Gus & Hal/ }).first().click();
+  await sheet.getByRole("button", { name: "2", exact: true }).click();
+  await expect(sheet.getByLabel("Your name")).toHaveValue("Ann");
+  await sheet.getByRole("button", { name: "Save score" }).click();
+  await expect(page.getByRole("status").getByText(/^Saved · .*(10–2|2–10)/)).toBeVisible();
+  await expect(celebration).toHaveCount(0);
+});
+
+test("a toast steps aside for the next score sheet, and its Undo leaves that sheet open", async ({ page }, testInfo) => {
+  const path = await createTournament(page, `E2E toast ${testInfo.project.name} ${Date.now()}`);
+  await page.goto(path);
+  await pickName(page, "Ann");
+  await page.getByRole("button", { name: "Enter score" }).first().click();
+  await (await enterScore(page, /Rod Rockets/, 3)).getByRole("button", { name: "Save score" }).click();
+  await closeCelebration(page);
+
+  // Straight on to the next match while "Saved · Undo" is still up: every tap lands first time.
+  const toasts = page.locator("[data-toast-region]");
+  await page.getByRole("button", { name: "Enter score" }).first().click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("button", { name: /Rod Rockets/ }).click({ timeout: 2_000 });
+  await sheet.getByRole("button", { name: "5", exact: true }).click({ timeout: 2_000 });
+  const save = sheet.getByRole("button", { name: "Save score" });
+  await expect(toasts.getByText(/^Saved ·/)).toBeVisible();
+  const toastBox = (await toasts.getByText(/^Saved ·/).boundingBox())!;
+  const saveBox = (await save.boundingBox())!;
+  const overlaps =
+    toastBox.x < saveBox.x + saveBox.width &&
+    saveBox.x < toastBox.x + toastBox.width &&
+    toastBox.y < saveBox.y + saveBox.height &&
+    saveBox.y < toastBox.y + toastBox.height;
+  expect(overlaps).toBe(false);
+
+  // Undoing the last match from the toast doesn't throw away the one being entered.
+  await toasts.getByText("Undo", { exact: true }).click();
+  await expect(toasts.getByText("Undone", { exact: true })).toBeVisible();
+  await expect(sheet.getByText(/Rod Rockets win/)).toBeVisible();
+  await save.click({ timeout: 2_000 });
+  await expect(toasts.getByText(/^Saved · .*(10–5|5–10)/)).toBeVisible();
 });

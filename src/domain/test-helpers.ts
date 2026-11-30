@@ -1,5 +1,5 @@
 import { generateFixtures } from "./fixtures";
-import type { Match, Team } from "./types";
+import type { Match, Team, TournamentSnapshot } from "./types";
 
 export function makeTeams(names: string[]): Team[] {
   return names.map((name, index) => ({
@@ -36,4 +36,22 @@ export function play(matches: Match[], home: string, away: string, homeScore: nu
     playedAt: new Date(Date.UTC(2026, 10, 27, 9, clock)).toISOString(),
   };
   return match;
+}
+
+/** Wraps teams and matches in an active, first-to-10 tournament snapshot. */
+export function makeSnapshot(teams: Team[], matches: Match[]): TournamentSnapshot {
+  return {
+    tournament: {
+      id: "t1",
+      slug: "test-cup",
+      name: "Test Cup",
+      status: "active",
+      format: { targetScore: 10, legs: 1, pointsForWin: 3 },
+      registration: null,
+      createdAt: new Date(Date.UTC(2026, 10, 27, 9)).toISOString(),
+      version: 1,
+    },
+    teams,
+    matches,
+  };
 }

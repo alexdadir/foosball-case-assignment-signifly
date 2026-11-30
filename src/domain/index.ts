@@ -6,3 +6,4 @@ export * from "./matrix";
 export * from "./schedule";
 export * from "./teams";
 export * from "./registration";
+export * from "./insight";

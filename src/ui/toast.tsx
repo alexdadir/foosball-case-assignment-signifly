@@ -55,7 +55,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-[60] flex flex-col items-center gap-2 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:items-end md:p-8"
+        data-toast-region=""
+        className={cn(
+          "pointer-events-none fixed inset-x-0 bottom-0 z-[60] flex flex-col items-center gap-2 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:items-end md:p-8",
+          // An open sheet owns the bottom of a phone and the right of a larger screen, where
+          // its Save button lives. Toasts step aside: to the top, or to the left.
+          "max-md:sheet-open:top-0 max-md:sheet-open:bottom-auto max-md:sheet-open:flex-col-reverse max-md:sheet-open:pt-[max(0.75rem,env(safe-area-inset-top))] max-md:sheet-open:pb-0",
+          "md:sheet-open:items-start",
+        )}
       >
         <AnimatePresence initial={false}>
           {toasts.map((toast) => (

@@ -30,6 +30,10 @@ export function Sheet({
         <Dialog.Overlay className="sheet-overlay fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px] dark:bg-black/75" />
         <Dialog.Content
           aria-describedby={undefined}
+          onInteractOutside={(event) => {
+            // A toast's Undo is about the page behind; tapping it shouldn't throw away the sheet you're filling in.
+            if (event.target instanceof Element && event.target.closest("[data-toast-region]")) event.preventDefault();
+          }}
           className={cn(
             "sheet-content fixed z-50 flex flex-col bg-bg text-fg outline-none",
             "inset-x-0 bottom-0 max-h-[92dvh] rounded-t-[1.25rem] dark:border-t dark:border-line",

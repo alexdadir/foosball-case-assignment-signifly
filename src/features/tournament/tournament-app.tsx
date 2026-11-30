@@ -18,6 +18,8 @@ import { ScorekeeperPanel } from "../admin/scorekeeper-panel";
 import { ReopenSignUpsSheet } from "../registration/start-sheet";
 import { StatusSheet } from "../admin/status-sheet";
 import { UnlockForm } from "../admin/unlock-form";
+import { CelebrationOverlay } from "../celebration/celebration-overlay";
+import { useCelebration } from "../celebration/use-celebration";
 import { ActivityLog } from "../history/activity-log";
 import { Leaderboard } from "../leaderboard/leaderboard";
 import { MatchDetailSheet } from "../matches/match-detail-sheet";
@@ -65,6 +67,7 @@ export function TournamentApp({
   const { record, clear } = useResultMutations(slug);
   const rename = useRenameTeam(slug);
   const status = useStatusMutation(slug);
+  const celebration = useCelebration(snapshot.matches);
 
   const scorekeeper = mode === "admin";
   const canEdit = scorekeeper && session.isAdmin && !view.isFinished;
@@ -275,7 +278,17 @@ export function TournamentApp({
         view={view}
         me={scorekeeper ? null : player.me}
         onClose={() => setEntryMatch(null)}
-        onSubmit={(submission) => record.mutate(submission)}
+        onSubmit={(submission) =>
+          record.mutate(submission, {
+            // Only once the server has it: never cheer a score that didn't save.
+            onSuccess: (saved) =>
+              celebration.celebrate(saved, {
+                match: submission.match,
+                actor: submission.actor,
+                myTeamId: scorekeeper ? null : (player.me?.team.id ?? null),
+              }),
+          })
+        }
         onRemove={(submission) => clear.mutate(submission)}
       />
       <TeamSheet
@@ -317,6 +330,7 @@ export function TournamentApp({
         onClose={() => setShareOpen(false)}
       />
       <TournamentSwitcher open={switcherOpen} currentSlug={slug} onClose={() => setSwitcherOpen(false)} />
+      <CelebrationOverlay celebration={celebration.active} onDismiss={celebration.dismiss} />
       {scorekeeper ? (
         <ReopenSignUpsSheet
           open={signUpsOpen}

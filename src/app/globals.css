@@ -6,6 +6,8 @@
  */
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+/* A sheet is open: toasts step out of its way (see ui/toast.tsx). */
+@custom-variant sheet-open (:root:has(.sheet-content[data-state="open"]) &);
 
 @theme {
   /* Typography — one weight only, hierarchy by size + colour. */
@@ -206,6 +208,17 @@
     color-scheme: dark;
   }
 
+  /* A light surface inside a dark page, like the pink card after a lost match. */
+  [data-theme="light"] {
+    --theme-bg: var(--color-white);
+    --theme-text: var(--color-black);
+    --theme-line: var(--color-black);
+    --theme-muted: var(--color-grey-4);
+    --theme-surface: var(--color-grey-2);
+    --theme-surface-2: var(--color-grey-3);
+    color-scheme: light;
+  }
+
   html {
     scrollbar-gutter: stable;
     scrollbar-width: thin;
@@ -310,12 +323,17 @@
     opacity: 0.7;
   }
 
-  /* Solid black in light mode; lifted dark surface with hairline border when the page is already dark. */
-  .champion-banner {
+  /*
+   * The celebration stage (champion banner, a won match): solid black in light
+   * mode; a lifted dark surface with a hairline border when the page is already dark.
+   */
+  .champion-banner,
+  .celebration-stage {
     background-color: var(--color-black);
     border-color: transparent;
   }
-  [data-theme="dark"] .champion-banner {
+  [data-theme="dark"] .champion-banner,
+  [data-theme="dark"] .celebration-stage {
     background-color: var(--color-dark-1);
     border-color: var(--color-dark-3);
   }
@@ -403,6 +421,16 @@
   letter-spacing: var(--tracking-tighter);
   @media (min-width: 48.0625rem) {
     font-size: 9.625rem;
+  }
+}
+
+/* A bar that empties over an element's lifetime (the celebration's auto-close). */
+@keyframes countdown {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
   }
 }
 
