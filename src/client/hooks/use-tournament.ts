@@ -60,3 +60,17 @@ export function useTournament(slug: string, initialData: TournamentSnapshot) {
     isFetching: query.isFetching,
   };
 }
+
+/**
+ * The same cached snapshot, read-only: no fetching, no realtime subscription.
+ * For a parent that only needs to know which phase to render while the child
+ * it renders (which calls `useTournament`) keeps the data live.
+ */
+export function useCachedSnapshot(slug: string, initialData: TournamentSnapshot) {
+  return useQuery({
+    queryKey: queryKeys.detail(slug),
+    queryFn: () => tournamentClient.get(slug),
+    initialData,
+    enabled: false,
+  }).data;
+}

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import type { useAdminSession } from "@/client/hooks/use-admin";
+import type { Session } from "@/client/hooks/use-admin";
 import { Button } from "@/ui/button";
 import { Lock } from "@/ui/icons";
 
@@ -11,11 +11,14 @@ export function UnlockForm({
   name,
   unlock,
   showDemoHint,
+  signUps = false,
 }: {
   slug: string;
   name: string;
-  unlock: ReturnType<typeof useAdminSession>["unlock"];
+  unlock: Session["unlock"];
   showDemoHint: boolean;
+  /** While teams are signing up, the PIN is about managing sign-ups, not scores. */
+  signUps?: boolean;
 }) {
   const [pin, setPin] = useState("");
 
@@ -31,14 +34,24 @@ export function UnlockForm({
           <Lock /> Scorekeeper access
         </p>
         <h1 className="t-h3 mb-2">Enter the tournament PIN</h1>
-        <p className="mb-10 text-muted">
-          You don&apos;t need it to enter or fix scores: anyone can do that from the{" "}
-          <Link href={`/t/${slug}`} className="hover-line text-fg">
-            {name} dashboard
-          </Link>
-          . The PIN is for the scorekeeper, to review every edit, revert anything that looks wrong, and finish the
-          tournament.
-        </p>
+        {signUps ? (
+          <p className="mb-10 text-muted">
+            You don&apos;t need it to sign up: anyone can do that from the{" "}
+            <Link href={`/t/${slug}/join`} className="hover-line text-fg">
+              {name} sign-up page
+            </Link>
+            . The PIN is for the scorekeeper, to manage the teams, set the deadline and start the tournament.
+          </p>
+        ) : (
+          <p className="mb-10 text-muted">
+            You don&apos;t need it to enter or fix scores: anyone can do that from the{" "}
+            <Link href={`/t/${slug}`} className="hover-line text-fg">
+              {name} dashboard
+            </Link>
+            . The PIN is for the scorekeeper, to review every edit, revert anything that looks wrong, and finish the
+            tournament.
+          </p>
+        )}
         <form onSubmit={submit} className="space-y-6">
           <label className="block">
             <span className="sr-only">PIN</span>

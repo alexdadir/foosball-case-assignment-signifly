@@ -1,21 +1,26 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { TournamentStatus } from "@/domain";
+import type { SessionInfo } from "@/contracts";
+import type { TournamentSnapshot, TournamentStatus } from "@/domain";
 import { useToast } from "@/ui/toast";
 import { tournamentClient } from "../api/tournament-client";
 import { queryKeys } from "./query-keys";
 import { useSignedName } from "./use-signed-name";
 
-export function useAdminSession(slug: string, initialIsAdmin: boolean) {
+/**
+ * What this browser may do here: scorekeeper (after the PIN) and/or the
+ * teams it signed up. Server-rendered first, so the page never flashes.
+ */
+export function useSession(slug: string, initial: SessionInfo) {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: queryKeys.session(slug),
     queryFn: () => tournamentClient.session(slug),
-    initialData: { isAdmin: initialIsAdmin },
+    initialData: initial,
     staleTime: 60_000,
   });
-  const setSession = (value: { isAdmin: boolean }) => queryClient.setQueryData(queryKeys.session(slug), value);
+  const setSession = (value: SessionInfo) => queryClient.setQueryData(queryKeys.session(slug), value);
 
   const unlock = useMutation({
     mutationFn: (pin: string) => tournamentClient.unlock(slug, pin),
@@ -26,8 +31,10 @@ export function useAdminSession(slug: string, initialIsAdmin: boolean) {
     onSuccess: setSession,
   });
 
-  return { isAdmin: query.data.isAdmin, unlock, lock };
+  return { isAdmin: query.data.isAdmin, teamIds: query.data.teamIds, unlock, lock };
 }
+
+export type Session = ReturnType<typeof useSession>;
 
 export function useStatusMutation(slug: string) {
   const queryClient = useQueryClient();
@@ -36,18 +43,23 @@ export function useStatusMutation(slug: string) {
   return useMutation({
     mutationFn: ({ status, expectedVersion }: { status: TournamentStatus; expectedVersion: number }) =>
       tournamentClient.changeStatus(slug, { status, expectedVersion, actor: actor || undefined }),
-    onSuccess: (updated) => {
+    onMutate: () => queryClient.getQueryData<TournamentSnapshot>(queryKeys.detail(slug))?.tournament.status,
+    onSuccess: (updated, _input, from) => {
       queryClient.setQueryData(queryKeys.detail(slug), updated);
       void queryClient.invalidateQueries({ queryKey: queryKeys.history(slug) });
-      toast.show({
-        message: updated.tournament.status === "finished" ? "Tournament finished — results locked" : "Tournament reopened",
-      });
+      toast.show({ message: statusMessage(from, updated.tournament.status) });
     },
     onError: (error) => {
       toast.show({ tone: "error", message: error instanceof Error ? error.message : "Could not update." });
       void queryClient.invalidateQueries({ queryKey: queryKeys.detail(slug), exact: true });
     },
   });
+}
+
+function statusMessage(from: TournamentStatus | undefined, to: TournamentStatus) {
+  if (to === "finished") return "Tournament finished — results locked";
+  if (to === "registration") return "Sign-ups are open again";
+  return from === "registration" ? "Sign-ups closed — the fixtures are drawn" : "Tournament reopened";
 }
 
 export function useHistory(slug: string, enabled = true) {

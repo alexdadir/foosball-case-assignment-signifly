@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useAdminSession, useStatusMutation } from "@/client/hooks/use-admin";
+import { useSession, useStatusMutation } from "@/client/hooks/use-admin";
 import { usePlayer, type PlayerChoice } from "@/client/hooks/use-player";
 import { useResultMutations } from "@/client/hooks/use-results";
 import { useRenameTeam } from "@/client/hooks/use-team-name";
 import { useTournament } from "@/client/hooks/use-tournament";
 import { useTournamentView, type TournamentView } from "@/client/hooks/use-tournament-view";
+import type { SessionInfo } from "@/contracts";
 import { opponentOf, teamQueue, type Match, type Team, type TournamentSnapshot } from "@/domain";
 import { Button, ButtonLink } from "@/ui/button";
 import { cn } from "@/ui/cn";
@@ -14,6 +15,7 @@ import { ArrowLeft, ChevronDown, Lock, Pencil, Screen, Share } from "@/ui/icons"
 import { LiveDot, type ConnectionStatus } from "@/ui/live-dot";
 import { Tabs } from "@/ui/tabs";
 import { ScorekeeperPanel } from "../admin/scorekeeper-panel";
+import { ReopenSignUpsSheet } from "../registration/start-sheet";
 import { StatusSheet } from "../admin/status-sheet";
 import { UnlockForm } from "../admin/unlock-form";
 import { ActivityLog } from "../history/activity-log";
@@ -32,6 +34,8 @@ import { ChampionBanner } from "./champion-banner";
 import { OnTheTable } from "./on-the-table";
 import { ShareSheet } from "./share-sheet";
 
+const NO_SESSION: SessionInfo = { isAdmin: false, teamIds: [] };
+
 type MobileTab = "standings" | "matches" | "grid" | "teams" | "activity";
 type DesktopTab = "matches" | "teams" | "activity";
 
@@ -43,20 +47,20 @@ type DesktopTab = "matches" | "teams" | "activity";
 export function TournamentApp({
   initialSnapshot,
   mode,
-  initialIsAdmin = false,
+  initialSession = NO_SESSION,
   initialPlayer = null,
   showDemoHint = false,
 }: {
   initialSnapshot: TournamentSnapshot;
   mode: "public" | "admin";
-  initialIsAdmin?: boolean;
+  initialSession?: SessionInfo;
   initialPlayer?: PlayerChoice;
   showDemoHint?: boolean;
 }) {
   const slug = initialSnapshot.tournament.slug;
   const { snapshot, connection } = useTournament(slug, initialSnapshot);
   const view = useTournamentView(snapshot);
-  const session = useAdminSession(slug, initialIsAdmin);
+  const session = useSession(slug, initialSession);
   const player = usePlayer(slug, snapshot.teams, initialPlayer);
   const { record, clear } = useResultMutations(slug);
   const rename = useRenameTeam(slug);
@@ -76,6 +80,7 @@ export function TournamentApp({
   const [whoOpen, setWhoOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
+  const [signUpsOpen, setSignUpsOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const panelVisible = useInView(panelRef);
 
@@ -136,6 +141,7 @@ export function TournamentApp({
                 onShare={() => setShareOpen(true)}
                 onFinish={() => setStatusOpen(true)}
                 onEnterScore={enterScore}
+                onOpenSignUps={() => setSignUpsOpen(true)}
                 onRevert={(event, match) => {
                   if (!event.before) return;
                   // Signed by the role: only the PIN holder can see this button.
@@ -311,6 +317,20 @@ export function TournamentApp({
         onClose={() => setShareOpen(false)}
       />
       <TournamentSwitcher open={switcherOpen} currentSlug={slug} onClose={() => setSwitcherOpen(false)} />
+      {scorekeeper ? (
+        <ReopenSignUpsSheet
+          open={signUpsOpen}
+          snapshot={snapshot}
+          pending={status.isPending}
+          onClose={() => setSignUpsOpen(false)}
+          onConfirm={() =>
+            status.mutate(
+              { status: "registration", expectedVersion: view.tournament.version },
+              { onSettled: () => setSignUpsOpen(false) },
+            )
+          }
+        />
+      ) : null}
       {scorekeeper ? (
         <StatusSheet
           open={statusOpen}

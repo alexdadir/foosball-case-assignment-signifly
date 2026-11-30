@@ -7,13 +7,14 @@ import {
   type AuditEvent,
   type Match,
   type Team,
+  type TeamColor,
 } from "@/domain";
 import { hashPin } from "./auth/pin";
 import type { NewTournament } from "./repositories/tournament-repository";
 
 /** Demo PIN for every seeded tournament (documented in the README). */
 export const DEMO_PIN = "1234";
-export const DEMO_SLUGS = ["autumn-cup-2026", "friday-bar-showdown", "summer-slam-2026"];
+export const DEMO_SLUGS = ["autumn-cup-2026", "friday-bar-showdown", "summer-slam-2026", "winter-cup-2026"];
 
 /** `name: ""` means the team never picked one, so it goes by its players' names. */
 type SeedTeam = { name: string; members: string[]; strength: number };
@@ -168,6 +169,7 @@ function buildTournament(opts: {
       name: opts.name,
       status: opts.status,
       format: { targetScore: 10, legs: 1, pointsForWin: 3 },
+      registration: null,
       createdAt: opts.createdAt.toISOString(),
       version: 1 + audit.length,
     },
@@ -175,6 +177,61 @@ function buildTournament(opts: {
     teams,
     matches,
     audit: audit.sort((a, b) => a.at.localeCompare(b.at)),
+  };
+}
+
+/** Signed up so far for the Winter Cup, in sign-up order. */
+const WINTER_SIGN_UPS: Array<{ name: string; members: string[]; color: TeamColor; actor: string; device: string }> = [
+  { name: "Rod Rockets", members: ["Mathilde Krog", "Jonas Ebbesen"], color: "coral", actor: "Mathilde Krog", device: "Mac · Chrome" },
+  { name: "", members: ["Alberte Nyholm", "Kasper Bjerre"], color: "sky", actor: "Alberte Nyholm", device: "iPhone · Safari" },
+  { name: "Spin Doctors", members: ["Frida Lauridsen", "William Thygesen"], color: "lavender", actor: "William Thygesen", device: "Android phone · Chrome" },
+  { name: "", members: ["Selma Wied"], color: "yellow", actor: "Selma Wied", device: "iPhone · Safari" },
+  { name: "Goal Diggers", members: ["Ellinor Bach", "Magnus Krarup"], color: "mint", actor: "Magnus Krarup", device: "Mac · Safari" },
+];
+
+/** A tournament still taking sign-ups: five teams in, three spots left, closing in a few days. */
+function buildSignUps(now: Date): NewTournament {
+  const tournamentId = randomUUID();
+  const names = resolveTeamNames(WINTER_SIGN_UPS);
+  const shortNames = uniqueShortNames(names);
+  const hour = 60 * 60 * 1000;
+  const teams: Team[] = WINTER_SIGN_UPS.map((t, i) => ({
+    id: randomUUID(),
+    name: names[i],
+    shortName: shortNames[i],
+    color: t.color,
+    members: t.members,
+    seed: i + 1,
+  }));
+  const audit: AuditEvent[] = WINTER_SIGN_UPS.map((t, i) => ({
+    id: randomUUID(),
+    tournamentId,
+    matchId: null,
+    type: "registered",
+    before: null,
+    after: null,
+    reason: names[i],
+    actor: t.actor,
+    device: t.device,
+    at: new Date(now.getTime() - (26 - i * 5.5) * hour).toISOString(),
+  }));
+  const closesAt = new Date(now.getTime() + 3 * 24 * hour);
+  closesAt.setMinutes(0, 0, 0);
+  return {
+    tournament: {
+      id: tournamentId,
+      slug: "winter-cup-2026",
+      name: "Winter Cup 2026",
+      status: "registration",
+      format: { targetScore: 10, legs: 1, pointsForWin: 3 },
+      registration: { closesAt: closesAt.toISOString(), maxTeams: 8 },
+      createdAt: new Date(now.getTime() - 28 * hour).toISOString(),
+      version: 1 + audit.length,
+    },
+    pinHash: hashPin(DEMO_PIN),
+    teams,
+    matches: [],
+    audit,
   };
 }
 
@@ -212,5 +269,6 @@ export function buildSeed(now = new Date()): NewTournament[] {
       lastPlayedAt: new Date(now.getTime() - 110 * day),
       rngSeed: 42,
     }),
+    buildSignUps(now),
   ];
 }

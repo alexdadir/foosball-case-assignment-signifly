@@ -5,7 +5,13 @@ import type {
   ClearResultInput,
   CreateTournamentInput,
   RecordResultInput,
+  RegisteredTeam,
+  RegisterTeamInput,
   RenameTeamInput,
+  SessionInfo,
+  SignUpSettingsInput,
+  UpdateTeamEntryInput,
+  WithdrawTeamInput,
 } from "@/contracts";
 import type { AuditEvent, TournamentSnapshot, TournamentSummary } from "@/domain";
 
@@ -22,9 +28,13 @@ export interface TournamentClient {
   clearResult(slug: string, matchId: string, input: ClearResultInput): Promise<TournamentSnapshot>;
   changeStatus(slug: string, input: ChangeStatusInput): Promise<TournamentSnapshot>;
   renameTeam(slug: string, teamId: string, input: RenameTeamInput): Promise<TournamentSnapshot>;
-  session(slug: string): Promise<{ isAdmin: boolean }>;
-  unlock(slug: string, pin: string): Promise<{ isAdmin: boolean }>;
-  lock(slug: string): Promise<{ isAdmin: boolean }>;
+  registerTeam(slug: string, input: RegisterTeamInput): Promise<RegisteredTeam>;
+  updateTeamEntry(slug: string, teamId: string, input: UpdateTeamEntryInput): Promise<TournamentSnapshot>;
+  withdrawTeam(slug: string, teamId: string, input: WithdrawTeamInput): Promise<TournamentSnapshot>;
+  updateSignUps(slug: string, input: SignUpSettingsInput): Promise<TournamentSnapshot>;
+  session(slug: string): Promise<SessionInfo>;
+  unlock(slug: string, pin: string): Promise<SessionInfo>;
+  lock(slug: string): Promise<SessionInfo>;
 }
 
 export class ApiError extends Error {
@@ -66,14 +76,26 @@ export class HttpTournamentClient implements TournamentClient {
   renameTeam(slug: string, teamId: string, input: RenameTeamInput) {
     return this.request<TournamentSnapshot>("PUT", `/tournaments/${slug}/teams/${teamId}`, input);
   }
+  registerTeam(slug: string, input: RegisterTeamInput) {
+    return this.request<RegisteredTeam>("POST", `/tournaments/${slug}/registrations`, input);
+  }
+  updateTeamEntry(slug: string, teamId: string, input: UpdateTeamEntryInput) {
+    return this.request<TournamentSnapshot>("PUT", `/tournaments/${slug}/registrations/${teamId}`, input);
+  }
+  withdrawTeam(slug: string, teamId: string, input: WithdrawTeamInput) {
+    return this.request<TournamentSnapshot>("DELETE", `/tournaments/${slug}/registrations/${teamId}`, input);
+  }
+  updateSignUps(slug: string, input: SignUpSettingsInput) {
+    return this.request<TournamentSnapshot>("PUT", `/tournaments/${slug}/registration`, input);
+  }
   session(slug: string) {
-    return this.request<{ isAdmin: boolean }>("GET", `/tournaments/${slug}/session`);
+    return this.request<SessionInfo>("GET", `/tournaments/${slug}/session`);
   }
   unlock(slug: string, pin: string) {
-    return this.request<{ isAdmin: boolean }>("POST", `/tournaments/${slug}/session`, { pin });
+    return this.request<SessionInfo>("POST", `/tournaments/${slug}/session`, { pin });
   }
   lock(slug: string) {
-    return this.request<{ isAdmin: boolean }>("DELETE", `/tournaments/${slug}/session`);
+    return this.request<SessionInfo>("DELETE", `/tournaments/${slug}/session`);
   }
 
   private async request<T>(method: string, path: string, body?: unknown): Promise<T> {

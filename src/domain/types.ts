@@ -3,7 +3,20 @@
  * server (use-cases, repositories), the API contract and the UI.
  */
 
-export type TournamentStatus = "active" | "finished";
+/**
+ * - `registration`: teams are signing up; no fixtures yet.
+ * - `active`: fixtures drawn, scores can be entered.
+ * - `finished`: results locked.
+ */
+export type TournamentStatus = "registration" | "active" | "finished";
+
+/** Self-service sign-ups: teams register through a shared link. */
+export type Registration = {
+  /** When sign-ups close on their own (ISO). `null`: open until the scorekeeper starts the tournament. */
+  closesAt: string | null;
+  /** How many teams can join (2–8). */
+  maxTeams: number;
+};
 
 export type TournamentFormat = {
   /** First team to reach this score wins. Foosball default is 10. */
@@ -65,6 +78,8 @@ export type Tournament = {
   name: string;
   status: TournamentStatus;
   format: TournamentFormat;
+  /** Sign-up settings; `null` when the scorekeeper entered every team up front. */
+  registration: Registration | null;
   createdAt: string;
   /** Bumped on every change; realtime events carry it so clients know they are stale. */
   version: number;
@@ -77,7 +92,22 @@ export type TournamentSnapshot = {
   matches: Match[];
 };
 
-export type AuditEventType = "recorded" | "corrected" | "cleared" | "renamed" | "finished" | "reopened";
+export type AuditEventType =
+  | "recorded"
+  | "corrected"
+  | "cleared"
+  | "renamed"
+  | "finished"
+  | "reopened"
+  // Sign-ups: a team joined, changed its entry or left; fixtures drawn; back to sign-ups.
+  | "registered"
+  | "updated"
+  | "withdrawn"
+  | "started"
+  | "opened";
+
+/** Events about one team, where `reason` holds the team's name as it read at the time. */
+export const TEAM_EVENTS: ReadonlySet<AuditEventType> = new Set(["renamed", "registered", "updated", "withdrawn"]);
 
 export type AuditEvent = {
   id: string;
@@ -86,7 +116,10 @@ export type AuditEvent = {
   type: AuditEventType;
   before: MatchResult | null;
   after: MatchResult | null;
-  /** Why a score changed. For "renamed": the old and new team name ("Alex & Signe → Pixel Pushers"). */
+  /**
+   * Why a score changed. For team events (see `TEAM_EVENTS`): the team's name,
+   * or the old and new name when it changed ("Alex & Signe → Pixel Pushers").
+   */
   reason: string | null;
   /**
    * The name the person signed the change with. Required for every score
@@ -106,5 +139,6 @@ export type TournamentSummary = {
   played: number;
   total: number;
   leader: Pick<Team, "name" | "shortName" | "color"> | null;
+  registration: Registration | null;
   updatedAt: string;
 };

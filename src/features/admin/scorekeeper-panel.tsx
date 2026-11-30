@@ -25,6 +25,7 @@ export function ScorekeeperPanel({
   onShare,
   onFinish,
   onEnterScore,
+  onOpenSignUps,
 }: {
   view: TournamentView;
   canEdit: boolean;
@@ -33,6 +34,8 @@ export function ScorekeeperPanel({
   onShare: () => void;
   onFinish: () => void;
   onEnterScore: (match: Match) => void;
+  /** Back to sign-ups — only offered before the first score. */
+  onOpenSignUps: () => void;
 }) {
   const { data, isPending } = useHistory(view.tournament.slug);
   const history = data ?? [];
@@ -67,6 +70,15 @@ export function ScorekeeperPanel({
               </Button>
             ) : null}
           </div>
+          {canEdit ? (
+            <p className="mt-5 t-small text-muted">
+              {view.tournament.registration ? "Someone missed sign-ups?" : "Rather let more teams sign up?"}{" "}
+              <button type="button" onClick={onOpenSignUps} className="hover-line text-fg">
+                {view.tournament.registration ? "Reopen sign-ups" : "Open sign-ups"}
+              </button>{" "}
+              — possible until the first score is in.
+            </p>
+          ) : null}
         </div>
       ) : null}
 

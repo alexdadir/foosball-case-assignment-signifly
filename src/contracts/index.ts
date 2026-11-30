@@ -13,25 +13,37 @@
  *   DELETE /api/tournaments/:slug/matches/:id/result  ClearResult  → TournamentSnapshot   (anyone, signed)
  *   PUT    /api/tournaments/:slug/teams/:id      RenameTeam   → TournamentSnapshot   (anyone, signed)
  *   POST   /api/tournaments/:slug/status     ChangeStatus     → TournamentSnapshot   (scorekeeper PIN)
- *   GET    /api/tournaments/:slug/session                     → { isAdmin }
- *   POST   /api/tournaments/:slug/session    Unlock           → { isAdmin: true }
- *   DELETE /api/tournaments/:slug/session                     → { isAdmin: false }
+ *   GET    /api/tournaments/:slug/session                     → SessionInfo
+ *   POST   /api/tournaments/:slug/session    Unlock           → SessionInfo
+ *   DELETE /api/tournaments/:slug/session                     → SessionInfo
+ *
+ * Sign-ups (while the tournament's status is "registration"):
+ *   POST   /api/tournaments/:slug/registrations         RegisterTeam    → RegisteredTeam      (anyone while open; scorekeeper any time)
+ *   PUT    /api/tournaments/:slug/registrations/:id     UpdateTeamEntry → TournamentSnapshot  (the team's own browser, or scorekeeper)
+ *   DELETE /api/tournaments/:slug/registrations/:id     WithdrawTeam    → TournamentSnapshot  (the team's own browser, or scorekeeper)
+ *   PUT    /api/tournaments/:slug/registration          SignUpSettings  → TournamentSnapshot  (scorekeeper)
+ *   Starting the tournament is ChangeStatus to "active" (draws the fixtures);
+ *   ChangeStatus back to "registration" reopens sign-ups until the first score.
  *
  * Realtime: a "tournament.changed" event `{ slug, version }` on channel
  * `tournament:<slug>`. It carries no data — clients refetch the snapshot — so
  * a spoofed event can never change a score.
  */
 import { z } from "zod";
+import { MAX_TEAMS, MIN_TEAMS } from "@/domain/registration";
 import { resolveTeamNames } from "@/domain/teams";
+import { TEAM_COLORS, type TournamentSnapshot } from "@/domain/types";
 
-export const MAX_TEAMS = 8;
-export const MIN_TEAMS = 2;
+export { MAX_TEAMS, MIN_TEAMS };
 
 const tournamentName = z.string().trim().min(1, "Required").max(60, "Keep it under 60 characters");
 const actor = z.string().trim().max(40).optional();
 /** Score changes are open to everyone, but never anonymous. */
 const signedBy = z.string().trim().min(1, "Add your name").max(40, "Keep it under 40 characters");
 const reason = z.string().trim().max(140);
+const teamColor = z.enum(TEAM_COLORS);
+const playerName = z.string().trim().min(1, "Add a name").max(40, "Keep it under 40 characters");
+const teamName = z.string().trim().max(40, "Keep it under 40 characters");
 
 /**
  * Enter or change a match result. Anyone can do it; what keeps it honest is
@@ -66,8 +78,14 @@ export const ClearResultSchema = z.object({
 });
 export type ClearResultInput = z.infer<typeof ClearResultSchema>;
 
+/**
+ * Move the tournament through its phases (scorekeeper only):
+ * registration → active draws the fixtures; active → registration goes back
+ * to sign-ups (only before the first score); active ⇄ finished locks and
+ * unlocks results.
+ */
 export const ChangeStatusSchema = z.object({
-  status: z.enum(["active", "finished"]),
+  status: z.enum(["registration", "active", "finished"]),
   expectedVersion: z.number().int().min(1),
   actor,
 });
@@ -77,12 +95,49 @@ export const UnlockSchema = z.object({
   pin: z.string().regex(/^\d{4,8}$/, "PIN is 4–8 digits"),
 });
 
-export const CreateTeamSchema = z.object({
-  /** Optional: a team without a name is called after its players ("Alex & Signe"). */
-  name: z.string().trim().max(40, "Keep it under 40 characters"),
-  members: z.array(z.string().trim().min(1).max(40)).min(1, "Add at least one player").max(2),
-  color: z.enum(["green", "yellow", "orange", "coral", "pink", "lavender", "sky", "mint"]),
+/** One team: 1–2 players, an optional name (it defaults to "Alex & Signe") and a colour. */
+const TeamFields = z.object({
+  name: teamName,
+  members: z.array(playerName).min(1, "Add at least one player").max(2),
+  color: teamColor,
 });
+
+function noDuplicatePlayers(value: { members: string[] }, ctx: z.RefinementCtx) {
+  const seen = value.members.map((m) => m.toLowerCase());
+  seen.forEach((m, i) => {
+    if (seen.indexOf(m) !== i) {
+      ctx.addIssue({ code: "custom", path: ["members", i], message: "Player names on a team must be different" });
+    }
+  });
+}
+
+export const CreateTeamSchema = TeamFields;
+
+/** A team as it signs up, or as its entry is changed during sign-ups. */
+export const TeamEntrySchema = TeamFields.superRefine(noDuplicatePlayers);
+export type TeamEntryInput = z.infer<typeof TeamEntrySchema>;
+
+export const RegisterTeamSchema = TeamFields.extend({
+  /** Added from the scorekeeper console: allowed after the deadline, logged as the scorekeeper. */
+  byScorekeeper: z.boolean().optional(),
+}).superRefine(noDuplicatePlayers);
+export type RegisterTeamInput = z.infer<typeof RegisterTeamSchema>;
+
+export const UpdateTeamEntrySchema = TeamFields.extend({
+  /** Who is making the change, for the history. Defaults to the team's first player. */
+  actor,
+}).superRefine(noDuplicatePlayers);
+export type UpdateTeamEntryInput = z.infer<typeof UpdateTeamEntrySchema>;
+
+export const WithdrawTeamSchema = z.object({ actor });
+export type WithdrawTeamInput = z.infer<typeof WithdrawTeamSchema>;
+
+/** Deadline and number of spots for self-service sign-ups. */
+export const SignUpSettingsSchema = z.object({
+  closesAt: z.iso.datetime({ offset: true }).nullable(),
+  maxTeams: z.number().int().min(MIN_TEAMS).max(MAX_TEAMS),
+});
+export type SignUpSettingsInput = z.infer<typeof SignUpSettingsSchema>;
 
 export const CreateTournamentSchema = z
   .object({
@@ -92,9 +147,22 @@ export const CreateTournamentSchema = z
       targetScore: z.number().int().min(3).max(20),
       legs: z.union([z.literal(1), z.literal(2)]),
     }),
-    teams: z.array(CreateTeamSchema).min(MIN_TEAMS).max(MAX_TEAMS),
+    /** With sign-ups these are the teams the scorekeeper already knows, and may be none. */
+    teams: z.array(CreateTeamSchema).max(MAX_TEAMS),
+    /** Open sign-ups: teams register themselves through a shared link. Leave out to enter every team now. */
+    registration: SignUpSettingsSchema.nullish(),
   })
   .superRefine((value, ctx) => {
+    if (!value.registration && value.teams.length < MIN_TEAMS) {
+      ctx.addIssue({ code: "custom", path: ["teams"], message: "Add at least two teams, or let players sign up" });
+    }
+    if (value.registration && value.teams.length > value.registration.maxTeams) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["registration", "maxTeams"],
+        message: `You've already added ${value.teams.length} teams`,
+      });
+    }
     // Compare the names teams will actually get, players' names included.
     const teamNames = resolveTeamNames(value.teams).map((n) => n.toLowerCase());
     teamNames.forEach((n, i) => {
@@ -117,6 +185,11 @@ export const CreateTournamentSchema = z
   });
 export type CreateTournamentInput = z.infer<typeof CreateTournamentSchema>;
 
+/** What this browser may do in one tournament: scorekeeper (PIN) and/or the teams it signed up. */
+export type SessionInfo = { isAdmin: boolean; teamIds: string[] };
+
+export type RegisteredTeam = { snapshot: TournamentSnapshot; teamId: string };
+
 export type ApiErrorCode =
   | "validation"
   | "not_found"
@@ -126,6 +199,7 @@ export type ApiErrorCode =
   | "rate_limited"
   | "internal";
 
+/** `details.field` points a validation error at one form field, e.g. "members.1" or "name". */
 export type ApiErrorBody = {
   error: { code: ApiErrorCode; message: string; details?: unknown };
 };

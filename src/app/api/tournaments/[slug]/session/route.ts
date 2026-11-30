@@ -1,7 +1,9 @@
 import { connection } from "next/server";
 import { UnlockSchema } from "@/contracts";
-import { endAdminSession, isAdmin, startAdminSession } from "@/server/auth/admin-session";
+import { endAdminSession, startAdminSession } from "@/server/auth/admin-session";
 import { checkAttempt, recordFailure, resetAttempts } from "@/server/auth/rate-limit";
+import { sessionInfo } from "@/server/auth/session";
+import { claimedTeams } from "@/server/auth/team-claims";
 import { container } from "@/server/container";
 import { AppError } from "@/server/errors";
 import { clientKey, handle, json, parseBody } from "@/server/http";
@@ -12,7 +14,7 @@ export async function GET(_request: Request, { params }: Context) {
   await connection();
   return handle(async () => {
     const { slug } = await params;
-    return json({ isAdmin: await isAdmin(slug) });
+    return json(await sessionInfo(slug));
   });
 }
 
@@ -34,7 +36,7 @@ export async function POST(request: Request, { params }: Context) {
     }
     resetAttempts(key);
     await startAdminSession(slug);
-    return json({ isAdmin: true });
+    return json({ isAdmin: true, teamIds: await claimedTeams(slug) });
   });
 }
 
@@ -42,6 +44,6 @@ export async function DELETE(_request: Request, { params }: Context) {
   return handle(async () => {
     const { slug } = await params;
     await endAdminSession(slug);
-    return json({ isAdmin: false });
+    return json({ isAdmin: false, teamIds: await claimedTeams(slug) });
   });
 }

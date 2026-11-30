@@ -9,6 +9,7 @@ const snapshot: TournamentSnapshot = {
     name: "Cup",
     status: "active",
     format: { targetScore: 10, legs: 1, pointsForWin: 3 },
+    registration: null,
     createdAt: "2026-11-27T10:00:00Z",
     version: 1,
   },

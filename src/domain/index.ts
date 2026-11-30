@@ -5,3 +5,4 @@ export * from "./standings";
 export * from "./matrix";
 export * from "./schedule";
 export * from "./teams";
+export * from "./registration";

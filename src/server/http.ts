@@ -38,6 +38,12 @@ export async function parseBody<S extends z.ZodType>(request: Request, schema: S
   return parsed.data;
 }
 
+/** Like `parseBody`, but an empty body counts as `{}` (e.g. a DELETE without one). */
+export async function parseOptionalBody<S extends z.ZodType>(request: Request, schema: S): Promise<z.infer<S>> {
+  const text = await request.text();
+  return parseBody(new Request(request.url, { method: "POST", body: text.trim() ? text : "{}" }), schema);
+}
+
 export async function requireAdmin(slug: string) {
   if (!(await isAdmin(slug))) {
     throw new AppError("unauthorized", "Unlock scorekeeper mode with the tournament PIN first.");

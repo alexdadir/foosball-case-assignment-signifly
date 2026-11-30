@@ -2,9 +2,14 @@ import type { AuditEvent, TournamentSnapshot } from "@/domain";
 import { AppError } from "../errors";
 import type {
   NewTournament,
+  PhaseChange,
+  RegistrationUpdate,
   ResultChange,
   StatusChange,
+  TeamAddition,
+  TeamRemoval,
   TeamRename,
+  TeamUpdate,
   TournamentRepository,
 } from "./tournament-repository";
 
@@ -67,14 +72,9 @@ export class MemoryTournamentRepository implements TournamentRepository {
   }
 
   async changeStatus(change: StatusChange) {
-    const row = this.require(change.slug);
-    if (row.snapshot.tournament.version !== change.expectedVersion) {
-      throw new AppError("conflict", "The tournament was just updated by someone else.");
-    }
+    const row = this.requireVersion(change.slug, change.expectedVersion);
     row.snapshot.tournament.status = change.status;
-    row.snapshot.tournament.version += 1;
-    row.audit.push(change.audit);
-    return structuredClone(row.snapshot);
+    return this.commit(row, change.audit);
   }
 
   async renameTeam(change: TeamRename) {
@@ -88,6 +88,45 @@ export class MemoryTournamentRepository implements TournamentRepository {
     return structuredClone(row.snapshot);
   }
 
+  async addTeam(change: TeamAddition) {
+    const row = this.requireVersion(change.slug, change.expectedVersion);
+    row.snapshot.teams.push(structuredClone(change.team));
+    return this.commit(row, change.audit);
+  }
+
+  async updateTeam(change: TeamUpdate) {
+    const row = this.requireVersion(change.slug, change.expectedVersion);
+    const index = row.snapshot.teams.findIndex((t) => t.id === change.team.id);
+    if (index === -1) throw new AppError("not_found", "Team not found.");
+    row.snapshot.teams[index] = structuredClone(change.team);
+    return this.commit(row, change.audit);
+  }
+
+  async removeTeam(change: TeamRemoval) {
+    const row = this.requireVersion(change.slug, change.expectedVersion);
+    const before = row.snapshot.teams.length;
+    row.snapshot.teams = row.snapshot.teams.filter((t) => t.id !== change.teamId);
+    if (row.snapshot.teams.length === before) throw new AppError("not_found", "Team not found.");
+    row.snapshot.matches = row.snapshot.matches.filter(
+      (m) => m.homeTeamId !== change.teamId && m.awayTeamId !== change.teamId,
+    );
+    return this.commit(row, change.audit);
+  }
+
+  async updateRegistration(change: RegistrationUpdate) {
+    const row = this.requireVersion(change.slug, change.expectedVersion);
+    row.snapshot.tournament.registration = structuredClone(change.registration);
+    return this.commit(row);
+  }
+
+  async changePhase(change: PhaseChange) {
+    const row = this.requireVersion(change.slug, change.expectedVersion);
+    row.snapshot.tournament.status = change.status;
+    row.snapshot.tournament.registration = structuredClone(change.registration);
+    row.snapshot.matches = structuredClone(change.matches);
+    return this.commit(row, change.audit);
+  }
+
   async history(slug: string) {
     const row = this.require(slug);
     return structuredClone([...row.audit].reverse());
@@ -97,6 +136,20 @@ export class MemoryTournamentRepository implements TournamentRepository {
     const row = this.rows.get(slug);
     if (!row) throw new AppError("not_found", "Tournament not found.");
     return row;
+  }
+
+  private requireVersion(slug: string, expectedVersion: number) {
+    const row = this.require(slug);
+    if (row.snapshot.tournament.version !== expectedVersion) {
+      throw new AppError("conflict", "The tournament was just updated by someone else.");
+    }
+    return row;
+  }
+
+  private commit(row: Row, audit?: AuditEvent) {
+    row.snapshot.tournament.version += 1;
+    if (audit) row.audit.push(audit);
+    return structuredClone(row.snapshot);
   }
 }
 

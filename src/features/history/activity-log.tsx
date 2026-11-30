@@ -1,7 +1,7 @@
 "use client";
 
 import { useHistory } from "@/client/hooks/use-admin";
-import type { AuditEvent, TournamentSnapshot } from "@/domain";
+import { TEAM_EVENTS, type AuditEvent, type TournamentSnapshot } from "@/domain";
 import { cn } from "@/ui/cn";
 import { RelativeTime } from "@/ui/relative-time";
 import { describeEvent, signature } from "./describe-event";
@@ -51,6 +51,8 @@ export function ActivityLog({
 function EventRow({ event, snapshot, index }: { event: AuditEvent; snapshot: TournamentSnapshot; index: number }) {
   const { title, detail } = describeEvent(event, snapshot);
   const isEdit = event.type === "corrected" || event.type === "cleared";
+  // A team event's "reason" is the team's name, already in the title.
+  const reason = event.reason && !TEAM_EVENTS.has(event.type) ? `“${event.reason}”` : null;
   return (
     <li className="hairline hairline-soft grid grid-cols-[0.75rem_minmax(0,1fr)] gap-3 py-4" style={{ ["--i" as string]: Math.min(index, 8) }}>
       <span
@@ -59,12 +61,7 @@ function EventRow({ event, snapshot, index }: { event: AuditEvent; snapshot: Tou
       />
       <div className="min-w-0">
         <p className="t-regular md:t-medium">{title}</p>
-        {/* A rename's "reason" is the name change itself, already in the title. */}
-        {detail || (event.reason && event.type !== "renamed") ? (
-          <p className="t-small text-muted">
-            {[detail, event.reason && event.type !== "renamed" ? `“${event.reason}”` : null].filter(Boolean).join(" · ")}
-          </p>
-        ) : null}
+        {detail || reason ? <p className="t-small text-muted">{[detail, reason].filter(Boolean).join(" · ")}</p> : null}
         <p className="mt-1 t-small text-muted">
           <RelativeTime iso={event.at} /> · {signature(event, snapshot)}
         </p>

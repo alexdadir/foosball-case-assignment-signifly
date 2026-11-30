@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { ScreenApp } from "@/features/screen/screen-app";
+import { ScreenRoot } from "@/features/screen/screen-root";
 import { findSnapshot, loadSnapshot } from "@/server/load";
 
 export async function generateMetadata({ params }: PageProps<"/t/[slug]/screen">): Promise<Metadata> {
@@ -19,5 +19,5 @@ export default function ScreenPage({ params }: PageProps<"/t/[slug]/screen">) {
 
 async function Screen({ params }: Pick<PageProps<"/t/[slug]/screen">, "params">) {
   const { slug } = await params;
-  return <ScreenApp initialSnapshot={await loadSnapshot(slug)} />;
+  return <ScreenRoot initialSnapshot={await loadSnapshot(slug)} />;
 }

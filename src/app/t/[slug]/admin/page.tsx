@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { SiteHeader } from "@/features/chrome/site-header";
-import { TournamentApp } from "@/features/tournament/tournament-app";
+import { TournamentPage } from "@/features/tournament/tournament-page";
 import { TournamentSkeleton } from "@/features/tournament/tournament-skeleton";
-import { isAdmin } from "@/server/auth/admin-session";
+import { sessionInfo } from "@/server/auth/session";
 import { loadSnapshot } from "@/server/load";
 import { DEMO_SLUGS } from "@/server/seed";
 
@@ -27,12 +27,12 @@ export default function AdminPage({ params }: PageProps<"/t/[slug]/admin">) {
 
 async function Admin({ params }: Pick<PageProps<"/t/[slug]/admin">, "params">) {
   const { slug } = await params;
-  const [snapshot, admin] = await Promise.all([loadSnapshot(slug), isAdmin(slug)]);
+  const [snapshot, session] = await Promise.all([loadSnapshot(slug), sessionInfo(slug)]);
   return (
-    <TournamentApp
+    <TournamentPage
       initialSnapshot={snapshot}
       mode="admin"
-      initialIsAdmin={admin}
+      initialSession={session}
       showDemoHint={DEMO_SLUGS.includes(slug)}
     />
   );

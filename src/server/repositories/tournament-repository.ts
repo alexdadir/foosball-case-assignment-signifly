@@ -3,6 +3,7 @@ import type {
   MatchResult,
   Team,
   Match,
+  Registration,
   Tournament,
   TournamentSnapshot,
   TournamentStatus,
@@ -41,6 +42,27 @@ export type StatusChange = {
 };
 
 /**
+ * Roster changes during sign-ups. Each is guarded by the tournament version
+ * the use-case validated against, so two people taking the last spot at the
+ * same moment can't both get it: the second one is re-checked from scratch.
+ */
+export type TeamAddition = { slug: string; expectedVersion: number; team: Team; audit: AuditEvent };
+export type TeamUpdate = { slug: string; expectedVersion: number; team: Team; audit: AuditEvent };
+export type TeamRemoval = { slug: string; expectedVersion: number; teamId: string; audit: AuditEvent };
+export type RegistrationUpdate = { slug: string; expectedVersion: number; registration: Registration };
+
+/** Into play (fixtures drawn) or back to sign-ups (fixtures cleared). */
+export type PhaseChange = {
+  slug: string;
+  expectedVersion: number;
+  status: Extract<TournamentStatus, "registration" | "active">;
+  registration: Registration | null;
+  /** Replaces every match: the drawn fixtures when starting, none when going back to sign-ups. */
+  matches: Match[];
+  audit: AuditEvent;
+};
+
+/**
  * Storage port. The use-cases only talk to this interface, so storage can be
  * swapped (in-memory for local/zero-config, Postgres in production, or an
  * HTTP client to another backend) without touching business rules.
@@ -59,5 +81,15 @@ export interface TournamentRepository {
   /** Throws `AppError("conflict")` when `expectedVersion` is stale. */
   changeStatus(change: StatusChange): Promise<TournamentSnapshot>;
   renameTeam(change: TeamRename): Promise<TournamentSnapshot>;
+  /** Throws `AppError("conflict")` when `expectedVersion` is stale. */
+  addTeam(change: TeamAddition): Promise<TournamentSnapshot>;
+  /** Throws `AppError("conflict")` when `expectedVersion` is stale. */
+  updateTeam(change: TeamUpdate): Promise<TournamentSnapshot>;
+  /** Throws `AppError("conflict")` when `expectedVersion` is stale. */
+  removeTeam(change: TeamRemoval): Promise<TournamentSnapshot>;
+  /** Throws `AppError("conflict")` when `expectedVersion` is stale. */
+  updateRegistration(change: RegistrationUpdate): Promise<TournamentSnapshot>;
+  /** Throws `AppError("conflict")` when `expectedVersion` is stale. */
+  changePhase(change: PhaseChange): Promise<TournamentSnapshot>;
   history(slug: string): Promise<AuditEvent[]>;
 }

@@ -450,3 +450,24 @@ Feedback on version 1: the homepage read like a website (title and subtitle), no
 - **A correction window** (fix within 15 minutes, then lock). It's one more rule to explain, and it doesn't add real proof either.
 
 The simplest model that is honest about having no identity won.
+
+---
+
+## 11. Iteration 3: teams sign themselves up (decision log)
+
+Feedback: entering every team and player by hand is the scorekeeper's least favourite job, and it gets names wrong. Let the scorekeeper create the tournament and share it, so colleagues sign their own teams up, with an optional deadline. Keep manual entry.
+
+| Decision | Why |
+|---|---|
+| A **`registration` phase** before `active`: teams join, no fixtures exist yet | A round-robin's fixtures depend on the whole team list. Drawing them once, at the start, beats regenerating them on every sign-up, and no score can be entered against a list that's still changing. |
+| **Starting draws the fixtures**; going back to sign-ups is allowed **until the first score** | Makes "Start" a safe button. It matches the existing rule that teams lock once a result is in, so no result is ever thrown away. |
+| **Deadline and spots are optional**, and checked on every request | No cron or background job: "is it open?" is a pure function of the deadline, the spots and the clock (`signUpState`). The scorekeeper can still add a late team, close early or reopen. |
+| **The browser you signed up from is the key** to your entry (a signed, httpOnly cookie); the scorekeeper can manage every team | Without accounts, this is the only honest ownership there is. Unlike scores, a withdrawn team simply disappears, so "anyone can change it" would be too destructive here. |
+| Every sign-up, change and withdrawal is **in the public history** | Same principle as scores: never silent. The console and the TV show each team as it arrives, so a fake sign-up is spotted, and removed, in one tap. |
+| **Optimistic concurrency with retry** on every roster change | Five people signing up in the same minute all get in (the use-case re-reads and re-validates on a version conflict), yet the last spot can never be given out twice. Starting the tournament deliberately does *not* retry: the scorekeeper never starts on a team list they haven't seen. |
+| Conflicts are **caught while typing** (`rosterConflicts`, shared by the form and the server) | "Signe Mølgaard is already in, on Alex & Signe" is the most common sign-up mistake, when both teammates sign the team up. Colour clashes are resolved quietly instead: colours are cosmetic. |
+| **One address per tournament, whatever the phase** | `/t/<slug>` and the shared `/t/<slug>/join` show the sign-up page during sign-ups and the dashboard after. The page switches live on start, and the sign-up already answered "Who are you?", so a phone left open lands on its own first match. The TV does the same: sign-up poster first, then the scoreboard. |
+| Sign-ups are the **default** when creating; "I'll enter the teams" is one tap away | It's the easier path for the scorekeeper and makes names right by construction. Known teams can still be added up front, and they take a spot each. |
+
+**Seams kept intact:** sign-ups are new REST endpoints in the Zod contract (`/registrations`, `/registration`) and new repository operations (`addTeam`, `updateTeam`, `removeTeam`, `updateRegistration`, `changePhase`), implemented for both Postgres and the in-memory store. One migration adds two nullable columns.
+

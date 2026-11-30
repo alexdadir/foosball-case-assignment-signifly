@@ -3,7 +3,7 @@ import type { ComponentProps } from "react";
 import { cn } from "./cn";
 
 type Variant = "primary" | "outline" | "ghost" | "danger";
-type Size = "sm" | "md" | "lg";
+type Size = "sm" | "md" | "lg" | "icon";
 
 /** Signifly pill buttons: solid black (inverted in dark), opacity on hover. */
 export function buttonClasses({
@@ -25,6 +25,7 @@ export function buttonClasses({
       "h-9 px-4 t-regular": size === "sm",
       "h-11 px-6 t-medium": size === "md",
       "h-14 px-8 t-large": size === "lg",
+      "size-9 t-medium": size === "icon",
     },
     className,
   );

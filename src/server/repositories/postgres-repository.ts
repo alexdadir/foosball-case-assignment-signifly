@@ -1,17 +1,32 @@
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import type { AuditEvent, Match, MatchResult, Team, TeamColor, Tournament, TournamentSnapshot } from "@/domain";
+import type {
+  AuditEvent,
+  Match,
+  MatchResult,
+  Registration,
+  Team,
+  TeamColor,
+  Tournament,
+  TournamentSnapshot,
+} from "@/domain";
 import * as schema from "../db/schema";
 import { AppError } from "../errors";
 import type {
   NewTournament,
+  PhaseChange,
+  RegistrationUpdate,
   ResultChange,
   StatusChange,
+  TeamAddition,
+  TeamRemoval,
   TeamRename,
+  TeamUpdate,
   TournamentRepository,
 } from "./tournament-repository";
 
 type Db = PostgresJsDatabase<typeof schema>;
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 const { tournaments, teams, matches, auditEvents } = schema;
 
 /** Production storage: Postgres (Supabase) via Drizzle. */
@@ -73,27 +88,14 @@ export class PostgresTournamentRepository implements TournamentRepository {
         targetScore: tournament.format.targetScore,
         legs: tournament.format.legs,
         pointsForWin: tournament.format.pointsForWin,
+        ...registrationColumns(tournament.registration),
         pinHash,
         version: tournament.version,
         createdAt: new Date(tournament.createdAt),
       });
-      await tx.insert(teams).values(teamList.map((t) => ({ ...t, tournamentId: tournament.id })));
-      await tx.insert(matches).values(
-        matchList.map((m) => ({
-          id: m.id,
-          tournamentId: tournament.id,
-          homeTeamId: m.homeTeamId,
-          awayTeamId: m.awayTeamId,
-          leg: m.leg,
-          round: m.round,
-          order: m.order,
-          homeScore: m.result?.homeScore ?? null,
-          awayScore: m.result?.awayScore ?? null,
-          playedAt: m.result ? new Date(m.result.playedAt) : null,
-          version: m.version,
-          editCount: m.editCount,
-        })),
-      );
+      // A tournament that opens sign-ups may start with no teams and no fixtures.
+      if (teamList.length) await tx.insert(teams).values(teamList.map((t) => ({ ...t, tournamentId: tournament.id })));
+      if (matchList.length) await tx.insert(matches).values(matchList.map((m) => toMatchRow(m, tournament.id)));
       if (audit.length) await tx.insert(auditEvents).values(audit.map(toAuditRow));
     });
     return (await this.findBySlug(tournament.slug))!;
@@ -142,15 +144,7 @@ export class PostgresTournamentRepository implements TournamentRepository {
 
   async changeStatus({ slug, status, expectedVersion, audit }: StatusChange) {
     await this.db.transaction(async (tx) => {
-      const updated = await tx
-        .update(tournaments)
-        .set({ status, version: sql`${tournaments.version} + 1` })
-        .where(and(eq(tournaments.slug, slug), eq(tournaments.version, expectedVersion)))
-        .returning({ id: tournaments.id });
-      if (updated.length === 0) {
-        await this.requireId(tx, slug);
-        throw new AppError("conflict", "The tournament was just updated by someone else.");
-      }
+      await this.claimVersion(tx, slug, expectedVersion, { status });
       await tx.insert(auditEvents).values(toAuditRow(audit));
     });
     return (await this.findBySlug(slug))!;
@@ -169,6 +163,63 @@ export class PostgresTournamentRepository implements TournamentRepository {
         .update(tournaments)
         .set({ version: sql`${tournaments.version} + 1` })
         .where(eq(tournaments.id, tournamentId));
+      await tx.insert(auditEvents).values(toAuditRow(audit));
+    });
+    return (await this.findBySlug(slug))!;
+  }
+
+  async addTeam({ slug, expectedVersion, team, audit }: TeamAddition) {
+    await this.db.transaction(async (tx) => {
+      const tournamentId = await this.claimVersion(tx, slug, expectedVersion);
+      await tx.insert(teams).values({ ...team, tournamentId });
+      await tx.insert(auditEvents).values(toAuditRow(audit));
+    });
+    return (await this.findBySlug(slug))!;
+  }
+
+  async updateTeam({ slug, expectedVersion, team, audit }: TeamUpdate) {
+    await this.db.transaction(async (tx) => {
+      const tournamentId = await this.claimVersion(tx, slug, expectedVersion);
+      const updated = await tx
+        .update(teams)
+        .set({ name: team.name, shortName: team.shortName, color: team.color, members: team.members })
+        .where(and(eq(teams.id, team.id), eq(teams.tournamentId, tournamentId)))
+        .returning({ id: teams.id });
+      if (updated.length === 0) throw new AppError("not_found", "Team not found.");
+      await tx.insert(auditEvents).values(toAuditRow(audit));
+    });
+    return (await this.findBySlug(slug))!;
+  }
+
+  async removeTeam({ slug, expectedVersion, teamId, audit }: TeamRemoval) {
+    await this.db.transaction(async (tx) => {
+      const tournamentId = await this.claimVersion(tx, slug, expectedVersion);
+      // Matches referencing the team go with it (ON DELETE CASCADE); during sign-ups there are none.
+      const removed = await tx
+        .delete(teams)
+        .where(and(eq(teams.id, teamId), eq(teams.tournamentId, tournamentId)))
+        .returning({ id: teams.id });
+      if (removed.length === 0) throw new AppError("not_found", "Team not found.");
+      await tx.insert(auditEvents).values(toAuditRow(audit));
+    });
+    return (await this.findBySlug(slug))!;
+  }
+
+  async updateRegistration({ slug, expectedVersion, registration }: RegistrationUpdate) {
+    await this.db.transaction(async (tx) => {
+      await this.claimVersion(tx, slug, expectedVersion, registrationColumns(registration));
+    });
+    return (await this.findBySlug(slug))!;
+  }
+
+  async changePhase({ slug, expectedVersion, status, registration, matches: matchList, audit }: PhaseChange) {
+    await this.db.transaction(async (tx) => {
+      const tournamentId = await this.claimVersion(tx, slug, expectedVersion, {
+        status,
+        ...registrationColumns(registration),
+      });
+      await tx.delete(matches).where(eq(matches.tournamentId, tournamentId));
+      if (matchList.length) await tx.insert(matches).values(matchList.map((m) => toMatchRow(m, tournamentId)));
       await tx.insert(auditEvents).values(toAuditRow(audit));
     });
     return (await this.findBySlug(slug))!;
@@ -195,6 +246,29 @@ export class PostgresTournamentRepository implements TournamentRepository {
     }));
   }
 
+  /**
+   * Bumps the tournament version only if it is still `expectedVersion`, in
+   * the same transaction as the change, so a concurrent writer gets a
+   * conflict instead of a lost update.
+   */
+  private async claimVersion(
+    tx: Tx,
+    slug: string,
+    expectedVersion: number,
+    patch: Partial<typeof tournaments.$inferInsert> = {},
+  ) {
+    const [row] = await tx
+      .update(tournaments)
+      .set({ ...patch, version: sql`${tournaments.version} + 1` })
+      .where(and(eq(tournaments.slug, slug), eq(tournaments.version, expectedVersion)))
+      .returning({ id: tournaments.id });
+    if (!row) {
+      await this.requireId(tx, slug);
+      throw new AppError("conflict", "The tournament was just updated by someone else.");
+    }
+    return row.id;
+  }
+
   private async requireId(db: Pick<Db, "select">, slug: string) {
     const [row] = await db
       .select({ id: tournaments.id })
@@ -204,6 +278,30 @@ export class PostgresTournamentRepository implements TournamentRepository {
     if (!row) throw new AppError("not_found", "Tournament not found.");
     return row.id;
   }
+}
+
+function registrationColumns(registration: Registration | null) {
+  return {
+    registrationMaxTeams: registration?.maxTeams ?? null,
+    registrationClosesAt: registration?.closesAt ? new Date(registration.closesAt) : null,
+  };
+}
+
+function toMatchRow(m: Match, tournamentId: string) {
+  return {
+    id: m.id,
+    tournamentId,
+    homeTeamId: m.homeTeamId,
+    awayTeamId: m.awayTeamId,
+    leg: m.leg,
+    round: m.round,
+    order: m.order,
+    homeScore: m.result?.homeScore ?? null,
+    awayScore: m.result?.awayScore ?? null,
+    playedAt: m.result ? new Date(m.result.playedAt) : null,
+    version: m.version,
+    editCount: m.editCount,
+  };
 }
 
 function toAuditRow(a: AuditEvent) {
@@ -236,6 +334,10 @@ function toSnapshot(
       legs: row.legs === 2 ? 2 : 1,
       pointsForWin: row.pointsForWin,
     },
+    registration:
+      row.registrationMaxTeams === null
+        ? null
+        : { maxTeams: row.registrationMaxTeams, closesAt: row.registrationClosesAt?.toISOString() ?? null },
     createdAt: row.createdAt.toISOString(),
     version: row.version,
   };

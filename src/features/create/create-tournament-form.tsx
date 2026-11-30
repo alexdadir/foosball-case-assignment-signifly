@@ -9,6 +9,7 @@ import {
   TEAM_COLORS,
   colorForIndex,
   defaultTeamName,
+  isPast,
   matchCount,
   resolveTeamNames,
   uniqueShortNames,
@@ -17,19 +18,31 @@ import {
 import { Button } from "@/ui/button";
 import { cn } from "@/ui/cn";
 import { Field, Input } from "@/ui/field";
-import { Close, Plus } from "@/ui/icons";
+import { Close, Plus, Share, Users } from "@/ui/icons";
 import { Monogram } from "@/ui/monogram";
+import { useToast } from "@/ui/toast";
+import { DeadlinePicker } from "../registration/deadline-picker";
+import { DeadlineText } from "../registration/sign-up-status";
+import { SpotsStepper } from "../registration/spots-stepper";
 
 type TeamDraft = { key: number; name: string; player1: string; player2: string; color: TeamColor };
+/** How teams get in: they sign up through a shared link, or the scorekeeper types them all in now. */
+type Mode = "signups" | "manual";
 
 const emptyTeam = (key: number): TeamDraft => ({ key, name: "", player1: "", player2: "", color: colorForIndex(key) });
+const isBlank = (t: TeamDraft) => !t.name.trim() && !t.player1.trim() && !t.player2.trim();
+const SPRING = { duration: 0.35, ease: [0.22, 1, 0.36, 1] } as const;
 
 export function CreateTournamentForm() {
   const router = useRouter();
+  const toast = useToast();
   const formRef = useRef<HTMLFormElement>(null);
   const [name, setName] = useState("");
-  const [teams, setTeams] = useState<TeamDraft[]>(() => [0, 1, 2, 3].map(emptyTeam));
-  const [nextKey, setNextKey] = useState(4);
+  const [mode, setMode] = useState<Mode>("signups");
+  const [closesAt, setClosesAt] = useState<string | null>(null);
+  const [maxTeams, setMaxTeams] = useState(MAX_TEAMS);
+  const [teams, setTeams] = useState<TeamDraft[]>([]);
+  const [nextKey, setNextKey] = useState(0);
   const [targetScore, setTargetScore] = useState(10);
   const [legs, setLegs] = useState<1 | 2>(1);
   const [pin, setPin] = useState("");
@@ -37,6 +50,7 @@ export function CreateTournamentForm() {
   const [serverError, setServerError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
+  const signUps = mode === "signups";
   const input: CreateTournamentInput = {
     name,
     pin,
@@ -46,6 +60,7 @@ export function CreateTournamentForm() {
       color: t.color,
       members: [t.player1, t.player2].map((p) => p.trim()).filter(Boolean),
     })),
+    registration: signUps ? { closesAt, maxTeams } : null,
   };
   const parsed = CreateTournamentSchema.safeParse(input);
   const errors = new Map<string, string>();
@@ -55,10 +70,14 @@ export function CreateTournamentForm() {
       if (!errors.has(key)) errors.set(key, issue.message);
     }
   }
+  const deadlinePast = signUps && closesAt !== null && isPast(closesAt, new Date());
+  if (deadlinePast) errors.set("registration.closesAt", "That time has passed. Pick one in the future.");
+  const valid = parsed.success && !deadlinePast;
   const error = (path: string) => (submitted ? errors.get(path) : undefined);
   // What each team will be called: its chosen name, or its players' names.
   const resolvedNames = resolveTeamNames(input.teams);
   const shortNames = uniqueShortNames(resolvedNames.map((n) => n || "?"));
+  const teamLimit = signUps ? maxTeams : MAX_TEAMS;
 
   function updateTeam(key: number, patch: Partial<TeamDraft>) {
     setTeams((all) => all.map((t) => (t.key === key ? { ...t, ...patch } : t)));
@@ -73,19 +92,37 @@ export function CreateTournamentForm() {
     }
   }
 
-  function addTeam() {
-    if (teams.length >= MAX_TEAMS) return;
-    const used = new Set(teams.map((t) => t.color));
-    const color = TEAM_COLORS.find((c) => !used.has(c)) ?? colorForIndex(nextKey);
-    setTeams((all) => [...all, { ...emptyTeam(nextKey), color }]);
-    setNextKey((k) => k + 1);
+  function addTeams(count: number, from: TeamDraft[] = teams) {
+    const used = new Set(from.map((t) => t.color));
+    const added = Array.from({ length: count }, (_, i) => {
+      const color = TEAM_COLORS.find((c) => !used.has(c)) ?? colorForIndex(nextKey + i);
+      used.add(color);
+      return { ...emptyTeam(nextKey + i), color };
+    });
+    setTeams([...from, ...added]);
+    setNextKey((k) => k + count);
+  }
+
+  function chooseMode(next: Mode) {
+    if (next === mode) return;
+    setMode(next);
+    if (next === "manual") {
+      // Entering teams by hand: start from a few empty rows, as before.
+      const kept = teams.filter((t) => !isBlank(t));
+      addTeams(Math.max(0, 4 - kept.length), kept);
+    } else {
+      // Sign-ups: keep only the teams actually filled in; the rest will sign up.
+      const kept = teams.filter((t) => !isBlank(t));
+      setTeams(kept);
+      setMaxTeams((m) => Math.max(m, kept.length, MIN_TEAMS));
+    }
   }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setSubmitted(true);
     setServerError(null);
-    if (!parsed.success) {
+    if (!valid || !parsed.success) {
       // Scroll to and focus the first invalid field once aria-invalid renders.
       requestAnimationFrame(() => {
         const invalid = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
@@ -97,6 +134,7 @@ export function CreateTournamentForm() {
     setPending(true);
     try {
       const { slug } = await tournamentClient.create(parsed.data);
+      if (signUps) toast.show({ message: "Sign-ups are open. Share the link and watch the teams roll in." });
       router.push(`/t/${slug}/admin`);
     } catch (e) {
       setServerError(e instanceof Error ? e.message : "Could not create the tournament.");
@@ -104,7 +142,8 @@ export function CreateTournamentForm() {
     }
   }
 
-  const total = matchCount(teams.length, legs);
+  const total = matchCount(signUps ? maxTeams : teams.length, legs);
+  const teamsError = error("teams");
 
   return (
     <form ref={formRef} onSubmit={submit} noValidate className="container-site pb-40">
@@ -125,98 +164,174 @@ export function CreateTournamentForm() {
         number="02"
         title="Teams"
         aside={
-          <>
-            {teams.length} of {MAX_TEAMS} · tap a tile to change its colour.
-            <br />
-            Just add the players — team names are optional and default to &ldquo;Alex &amp; Signe&rdquo;.
-          </>
+          signUps ? (
+            <>Everyone signs their own team up from a link. You keep the final say: add, edit or remove any team.</>
+          ) : (
+            <>
+              {teams.length} of {MAX_TEAMS} · tap a tile to change its colour.
+              <br />
+              Just add the players — team names are optional and default to &ldquo;Alex &amp; Signe&rdquo;.
+            </>
+          )
         }
       >
-        <ul>
-          <AnimatePresence initial={false}>
-            {teams.map((team, i) => {
-              const p1Error = error(`teams.${i}.members`) ?? error(`teams.${i}.members.0`);
-              const p2Error = error(`teams.${i}.members.1`);
-              const nameError = error(`teams.${i}.name`);
-              return (
-                <motion.li
-                  key={team.key}
-                  layout
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: "auto" }}
-                  exit={{ opacity: 0, height: 0 }}
-                  transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-                  className="hairline hairline-soft overflow-hidden"
-                >
-                  <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-4 gap-y-4 py-5 md:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto]">
-                    <button
-                      type="button"
-                      onClick={() => cycleColor(team)}
-                      className="mt-3 transition-transform active:scale-90"
-                      aria-label={`Change colour for team ${i + 1}`}
-                    >
-                      <Monogram
-                        team={{
-                          name: resolvedNames[i],
-                          shortName: resolvedNames[i] ? shortNames[i] : String(i + 1),
-                          color: team.color,
-                        }}
-                        size="md"
-                      />
-                    </button>
-                    <Field label="Player 1" error={p1Error}>
-                      <Input
-                        value={team.player1}
-                        onChange={(e) => updateTeam(team.key, { player1: e.target.value })}
-                        placeholder="Name"
-                        maxLength={40}
-                        invalid={Boolean(p1Error)}
-                      />
-                    </Field>
-                    <button
-                      type="button"
-                      onClick={() => setTeams((all) => all.filter((t) => t.key !== team.key))}
-                      disabled={teams.length <= MIN_TEAMS}
-                      className="order-none mt-3 inline-flex size-10 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface hover:text-fg disabled:opacity-25 md:order-last"
-                      aria-label={`Remove team ${i + 1}`}
-                    >
-                      <Close />
-                    </button>
-                    <Field
-                      label="Player 2 (optional)"
-                      error={p2Error}
-                      className="col-span-3 col-start-1 md:col-span-1 md:col-start-auto"
-                    >
-                      <Input
-                        value={team.player2}
-                        onChange={(e) => updateTeam(team.key, { player2: e.target.value })}
-                        placeholder="Name"
-                        maxLength={40}
-                        invalid={Boolean(p2Error)}
-                      />
-                    </Field>
-                    <Field
-                      label={`Team ${i + 1} name`}
-                      error={nameError}
-                      className="col-span-3 col-start-1 md:col-span-1 md:col-start-auto"
-                    >
-                      <Input
-                        value={team.name}
-                        onChange={(e) => updateTeam(team.key, { name: e.target.value })}
-                        placeholder={defaultTeamName([team.player1, team.player2]) || "Optional"}
-                        maxLength={40}
-                        invalid={Boolean(nameError)}
-                      />
-                    </Field>
-                  </div>
-                </motion.li>
-              );
-            })}
-          </AnimatePresence>
-        </ul>
-        <Button variant="outline" onClick={addTeam} disabled={teams.length >= MAX_TEAMS} className="mt-6">
-          <Plus /> Add team
-        </Button>
+        <div role="radiogroup" aria-label="How teams get in" className="grid gap-3 md:grid-cols-2">
+          <ModeOption
+            selected={signUps}
+            onSelect={() => chooseMode("signups")}
+            icon={<Share size={20} />}
+            title="Players sign up"
+            badge="Easiest"
+          >
+            Share a link. Each team registers itself in a minute, and shows up live.
+          </ModeOption>
+          <ModeOption
+            selected={!signUps}
+            onSelect={() => chooseMode("manual")}
+            icon={<Users size={20} />}
+            title="I'll enter the teams"
+          >
+            Type in every team now. The fixtures are drawn and play starts right away.
+          </ModeOption>
+        </div>
+
+        <AnimatePresence initial={false}>
+          {signUps ? (
+            <motion.div
+              key="signup-settings"
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={SPRING}
+              className="overflow-hidden"
+            >
+              <div className="grid gap-x-10 gap-y-10 pt-10 md:grid-cols-[minmax(0,1fr)_auto]">
+                <fieldset>
+                  <legend className="kicker mb-3">Sign-ups close</legend>
+                  <DeadlinePicker value={closesAt} onChange={setClosesAt} error={error("registration.closesAt")} />
+                </fieldset>
+                <fieldset>
+                  <legend className="kicker mb-3">Spots</legend>
+                  <SpotsStepper
+                    value={maxTeams}
+                    min={Math.max(MIN_TEAMS, teams.length)}
+                    max={MAX_TEAMS}
+                    onChange={setMaxTeams}
+                  />
+                  <p className="mt-3 t-small text-muted">
+                    {error("registration.maxTeams") ?? `Up to ${MAX_TEAMS} teams fit the grid.`}
+                  </p>
+                </fieldset>
+              </div>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+
+        <div className={cn(signUps ? "mt-12" : "mt-8")}>
+          {signUps ? (
+            <div className="mb-2">
+              <p className="t-medium">Already know some teams?</p>
+              <p className="t-small text-muted">
+                Add them now, optional. They take a spot each; everyone else signs up with the link.
+              </p>
+            </div>
+          ) : null}
+          <ul>
+            <AnimatePresence initial={false}>
+              {teams.map((team, i) => {
+                const p1Error = error(`teams.${i}.members`) ?? error(`teams.${i}.members.0`);
+                const p2Error = error(`teams.${i}.members.1`);
+                const nameError = error(`teams.${i}.name`);
+                return (
+                  <motion.li
+                    key={team.key}
+                    layout
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={{ opacity: 0, height: 0 }}
+                    transition={SPRING}
+                    className="hairline hairline-soft overflow-hidden"
+                  >
+                    <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-4 gap-y-4 py-5 md:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto]">
+                      <button
+                        type="button"
+                        onClick={() => cycleColor(team)}
+                        className="mt-3 transition-transform active:scale-90"
+                        aria-label={`Change colour for team ${i + 1}`}
+                      >
+                        <Monogram
+                          team={{
+                            name: resolvedNames[i],
+                            shortName: resolvedNames[i] ? shortNames[i] : String(i + 1),
+                            color: team.color,
+                          }}
+                          size="md"
+                        />
+                      </button>
+                      <Field label="Player 1" error={p1Error}>
+                        <Input
+                          value={team.player1}
+                          onChange={(e) => updateTeam(team.key, { player1: e.target.value })}
+                          placeholder="Name"
+                          maxLength={40}
+                          invalid={Boolean(p1Error)}
+                        />
+                      </Field>
+                      <button
+                        type="button"
+                        onClick={() => setTeams((all) => all.filter((t) => t.key !== team.key))}
+                        disabled={!signUps && teams.length <= MIN_TEAMS}
+                        className="order-none mt-3 inline-flex size-10 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface hover:text-fg disabled:opacity-25 md:order-last"
+                        aria-label={`Remove team ${i + 1}`}
+                      >
+                        <Close />
+                      </button>
+                      <Field
+                        label="Player 2 (optional)"
+                        error={p2Error}
+                        className="col-span-3 col-start-1 md:col-span-1 md:col-start-auto"
+                      >
+                        <Input
+                          value={team.player2}
+                          onChange={(e) => updateTeam(team.key, { player2: e.target.value })}
+                          placeholder="Name"
+                          maxLength={40}
+                          invalid={Boolean(p2Error)}
+                        />
+                      </Field>
+                      <Field
+                        label={`Team ${i + 1} name`}
+                        error={nameError}
+                        className="col-span-3 col-start-1 md:col-span-1 md:col-start-auto"
+                      >
+                        <Input
+                          value={team.name}
+                          onChange={(e) => updateTeam(team.key, { name: e.target.value })}
+                          placeholder={defaultTeamName([team.player1, team.player2]) || "Optional"}
+                          maxLength={40}
+                          invalid={Boolean(nameError)}
+                        />
+                      </Field>
+                    </div>
+                  </motion.li>
+                );
+              })}
+            </AnimatePresence>
+          </ul>
+          {teamsError ? (
+            <p className="mt-2 t-small text-red" aria-live="polite">
+              {teamsError}
+            </p>
+          ) : null}
+          <Button
+            variant="outline"
+            onClick={() => addTeams(1)}
+            disabled={teams.length >= teamLimit}
+            className="mt-6"
+          >
+            <Plus /> {signUps && teams.length === 0 ? "Add a team now" : "Add team"}
+          </Button>
+        </div>
       </Section>
 
       <Section number="03" title="Format">
@@ -242,14 +357,23 @@ export function CreateTournamentForm() {
           />
         </div>
         <p className="mt-6 t-regular text-muted">
-          {teams.length} teams → <span className="text-fg tabular">{total} matches</span>. 3 points per win, no draws.
+          {signUps ? `Up to ${maxTeams}` : teams.length} teams →{" "}
+          <span className="text-fg tabular">
+            {signUps ? "up to " : ""}
+            {total} matches
+          </span>
+          . 3 points per win, no draws.
         </p>
       </Section>
 
       <Section number="04" title="Scorekeeper PIN">
         <Field
           label="4–8 digits"
-          hint="Only the scorekeeper needs it, to revert edits and finish the tournament. Everyone can enter scores without it."
+          hint={
+            signUps
+              ? "Only the scorekeeper needs it: to manage sign-ups, start the tournament, revert edits and finish. Players never do."
+              : "Only the scorekeeper needs it, to revert edits and finish the tournament. Everyone can enter scores without it."
+          }
           error={error("pin")}
           className="max-w-xs"
         >
@@ -267,23 +391,88 @@ export function CreateTournamentForm() {
 
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-fg/15 bg-bg/90 backdrop-blur transition-colors duration-300">
         <div className="container-site flex items-center justify-between gap-4 py-4">
-          <p className="t-small text-muted">
+          <p className={cn("min-w-0 t-small text-muted", !serverError && !(submitted && !valid) && "max-sm:hidden")}>
             {serverError ? (
               <span className="text-red">{serverError}</span>
-            ) : submitted && !parsed.success ? (
+            ) : submitted && !valid ? (
               <span className="text-red">Check the highlighted fields.</span>
+            ) : signUps ? (
+              <>
+                Sign-ups for up to {maxTeams} teams
+                {closesAt && !deadlinePast ? (
+                  <span className="max-sm:hidden">
+                    {" "}
+                    · close <DeadlineText iso={closesAt} />
+                  </span>
+                ) : null}
+                {teams.length ? ` · ${teams.length} added` : ""}
+              </>
             ) : (
               <>
                 {teams.length} teams · {total} matches · first to {targetScore}
               </>
             )}
           </p>
-          <Button type="submit" size="lg" disabled={pending}>
-            {pending ? "Creating…" : "Create tournament"}
+          <Button type="submit" size="lg" disabled={pending} className="shrink-0 max-sm:flex-1">
+            {pending ? "Creating…" : signUps ? "Create & open sign-ups" : "Create tournament"}
           </Button>
         </div>
       </div>
     </form>
+  );
+}
+
+function ModeOption({
+  selected,
+  onSelect,
+  icon,
+  title,
+  badge,
+  children,
+}: {
+  selected: boolean;
+  onSelect: () => void;
+  icon: ReactNode;
+  title: string;
+  badge?: string;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={selected}
+      onClick={onSelect}
+      className={cn(
+        "group relative flex gap-4 rounded-xs border p-5 text-left transition-[border-color,background-color] duration-300",
+        selected ? "border-fg bg-surface" : "border-fg/20 hover:border-fg/60",
+      )}
+    >
+      <span
+        aria-hidden="true"
+        className={cn(
+          "mt-1 inline-flex size-5 shrink-0 items-center justify-center rounded-full border transition-colors duration-300",
+          selected ? "border-fg" : "border-fg/35 group-hover:border-fg/60",
+        )}
+      >
+        <span
+          className={cn(
+            "size-2.5 rounded-full bg-fg transition-transform duration-300",
+            selected ? "scale-100" : "scale-0",
+          )}
+        />
+      </span>
+      <span className="min-w-0">
+        <span className="flex flex-wrap items-center gap-2 t-large">
+          <span className="text-muted">{icon}</span>
+          {title}
+          {badge ? (
+            <span className="rounded-full bg-signal-green px-2 py-px t-small text-black">{badge}</span>
+          ) : null}
+        </span>
+        <span className="mt-1.5 block t-regular text-muted">{children}</span>
+      </span>
+    </button>
   );
 }
 

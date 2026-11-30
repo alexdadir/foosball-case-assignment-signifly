@@ -17,7 +17,7 @@ export default function TournamentsPage() {
         <div className="flex flex-wrap items-end justify-between gap-6 pt-8 pb-10 md:pt-16 md:pb-14">
           <div>
             <p className="kicker mb-3">All tournaments</p>
-            <h1 className="t-h3">Live and finished</h1>
+            <h1 className="t-h3">Sign-ups, live and finished</h1>
           </div>
           <ButtonLink href="/t/new">
             <Plus /> New tournament

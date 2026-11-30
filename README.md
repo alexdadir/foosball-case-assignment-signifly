@@ -30,8 +30,11 @@ Open http://localhost:3000. No setup is needed: without a database the app runs 
 | `/t/autumn-cup-2026/screen` | Info-screen mode for the TVs. Open it next to the dashboard. |
 | `/t/friday-bar-showdown` | The brief's 3 teams with nothing played yet: the empty state |
 | `/t/summer-slam-2026` | A finished tournament, with champions shown and results locked |
-| `/tournaments` | Every tournament, live and finished (also one tap away from the tournament name) |
-| `/t/new` | Create a tournament with 2–8 teams |
+| `/t/winter-cup-2026/join` | **Sign-ups open**: 5 of 8 teams in, closing in a few days. Sign your own team up |
+| `/t/winter-cup-2026/admin` | The scorekeeper's sign-up console (PIN `1234`): share link, deadline, spots, start |
+| `/t/winter-cup-2026/screen` | The TV during sign-ups: a big QR code, spots left, and a banner per new team |
+| `/tournaments` | Every tournament: open for sign-ups, live and finished (also one tap away from the tournament name) |
+| `/t/new` | Create a tournament: let players sign up through a link, or enter 2–8 teams yourself |
 
 **The demo moment:** put `/screen` on a big display. On your phone, scan the QR code, pick your name and enter a score. On the TV:
 - a banner announces the result,
@@ -74,11 +77,23 @@ The dashboard is built around the three things a player comes for: **enter a sco
   - A banner when a score lands, or "Result edited" when one changes. The TV never shows names or reasons; those live in the history on phones.
   - Keeps the TV awake (Screen Wake Lock), hides the cursor and reconnects automatically (and resyncs on every reconnect).
 
+### Sign-ups (teams register themselves)
+Typing in every team is the scorekeeper's least favourite job, and the names are never quite right. So a tournament can **open sign-ups** instead:
+- **Create, then share one link** (`/t/<slug>/join`): copy it, copy a ready-made Slack message, use the phone's share sheet, or put the QR code on the TV.
+- **Signing up takes a minute, with no account:** your name, your teammate (optional, add them later), a team name (optional) and a colour, with a live preview of the tile your team gets on every screen. Taken colours are crossed out with who has them.
+- **Mistakes are caught while typing:** "Signe Mølgaard is already in, on Alex & Signe." The server re-checks everything.
+- **Who's in updates live** on every open sign-up page, the console and the TV, with the open spots still to fill.
+- **Afterwards the page is your receipt:** your tile, what happens next, a button to tell your teammate, and *Change entry* / *Withdraw*. The browser you signed up from holds a signed claim to your team; nobody else can change it, except the scorekeeper.
+- **Optional deadline and spots.** One-tap deadlines (tomorrow at lunch, Friday afternoon, a week out) or any time. Sign-ups close on their own at the deadline or when every spot is taken; the scorekeeper can still add a late team, close sign-ups early or reopen them.
+- **The scorekeeper keeps the final say:** add, edit or remove any team, and start the tournament when everyone's in. That draws the fixtures, and every open sign-up page and TV **turns into the scoreboard by itself**, with your team already picked in "Who are you?".
+- **Changed your mind?** Go back to sign-ups until the first score is entered. A tournament created with all its teams can open sign-ups the same way.
+- **Mix and match:** add the teams you already know when you create the tournament, and let the rest sign up.
+
 ### Scorekeeper
 - **Oversight, not typing:** a feed of recent edits (what changed, from what, why, by whom), each with a one-tap **Revert** on the latest change to a match.
 - **10-second undo** after every save, for everyone.
 - **Finish tournament** locks every result. It can be reopened, and that is logged too.
-- **Create a tournament** with 2–8 teams, one or two players each, and a colour per team. Team names are optional: a blank one becomes the players' names, shown as you type. Choose the target score and whether each pair plays once or twice (home and away).
+- **Create a tournament** with sign-ups, or with 2–8 teams, one or two players each, and a colour per team. Team names are optional: a blank one becomes the players' names, shown as you type. Choose the target score and whether each pair plays once or twice (home and away).
 
 ## Keeping scores honest without user accounts
 
@@ -94,8 +109,9 @@ The brief rules out users and passwords, but asks that the UI doesn't make manip
    - Every write is validated against the foosball rules, so impossible scores can't be saved.
    - Clients never send standings; they are always calculated from the stored results.
    - Optimistic concurrency: if two people change the same match at once, the second gets "this was just changed" instead of silently overwriting.
-6. **Finished tournaments are locked.** Only the scorekeeper's PIN can finish or reopen. The PIN is hashed with scrypt, swapped for a signed httpOnly cookie, and repeated wrong guesses are rate-limited.
-7. **Supabase specifics:**
+6. **Sign-ups are public, and so is every change to them.** Signing up, changing an entry and withdrawing are logged in the history with a name and device. Only the browser that signed a team up (a signed, httpOnly claim cookie) or the scorekeeper can change or withdraw it, and the scorekeeper sees every team arrive and can remove a fake one. There's no per-IP limit on sign-ups on purpose: the whole office shares one IP.
+7. **Finished tournaments are locked.** Only the scorekeeper's PIN can finish or reopen. The PIN is hashed with scrypt, swapped for a signed httpOnly cookie, and repeated wrong guesses are rate-limited.
+8. **Supabase specifics:**
    - Row Level Security is on with no policies, so the public anon key can't touch the tables.
    - Live-update messages carry only `{ slug, version }`. A spoofed message can at most trigger a harmless refetch.
 
@@ -169,7 +185,7 @@ The tokens come from signifly.com's production CSS. Details are in [`docs/STRATE
 ## Tests
 
 ```bash
-pnpm test        # Vitest: domain rules + use-cases (51 tests)
+pnpm test        # Vitest: domain rules + use-cases (92 tests)
 pnpm test:e2e    # Playwright on desktop + phone (uses your installed Chrome)
 pnpm typecheck && pnpm lint
 ```
@@ -179,6 +195,8 @@ pnpm typecheck && pnpm lint
 2. Changing a score can't be saved without a reason and a name; the TV says "Result edited" (and nothing about who or why); the match history shows the reason and the name.
 3. The API refuses an anonymous change (`422`) and a change without a reason (`422`).
 4. The scorekeeper page asks for the PIN and rejects a wrong one.
+5. Sign-ups: two players sign their teams up from their own browsers (one is told their teammate is already in, while typing); the console shows each team live; starting the tournament turns the open sign-up page into that player's dashboard.
+6. Only a team's own browser or the scorekeeper can change a sign-up; nobody gets past the last spot; players can't change the spots.
 
 ## Deploying (Vercel + Supabase)
 
@@ -190,7 +208,7 @@ Serverless functions don't share memory, so production needs Postgres and Supaba
    - the anon (publishable) key.
 2. **Set up the database locally.** Fill in `.env.local` from [`.env.example`](.env.example), then run:
    ```bash
-   pnpm db:migrate   # creates tables + enables RLS
+   pnpm db:migrate   # creates tables, enables RLS, adds the sign-up columns
    pnpm db:seed      # demo tournaments (PIN 1234); add --reset to refresh
    ```
 3. **Deploy on Vercel.**
