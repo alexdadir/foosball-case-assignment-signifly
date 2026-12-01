@@ -175,10 +175,20 @@ export const CreateTournamentSchema = z
     teams: z.array(CreateTeamSchema).max(MAX_TEAMS),
     /** Open sign-ups: teams register themselves through a shared link. Leave out to enter every team now. */
     registration: SignUpSettingsSchema.nullish(),
+    /**
+     * Draw the fixtures and start playing right away. Defaults to yes without
+     * sign-ups, no with them; with both, others join while it's played.
+     */
+    startNow: z.boolean().optional(),
   })
   .superRefine((value, ctx) => {
-    if (!value.registration && value.teams.length < MIN_TEAMS) {
-      ctx.addIssue({ code: "custom", path: ["teams"], message: "Add at least two teams, or let players sign up" });
+    const startNow = value.startNow ?? !value.registration;
+    if (startNow && value.teams.length < MIN_TEAMS) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["teams"],
+        message: value.registration ? "Add at least two teams to start playing now" : "Add at least two teams, or let players sign up",
+      });
     }
     if (value.registration && value.teams.length > value.registration.maxTeams) {
       ctx.addIssue({

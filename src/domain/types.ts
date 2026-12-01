@@ -5,14 +5,15 @@
 
 /**
  * - `registration`: teams are signing up; no fixtures yet.
- * - `active`: fixtures drawn, scores can be entered.
+ * - `active`: fixtures drawn, scores can be entered. Teams can still join
+ *   while sign-ups are open; their fixtures are woven into the queue.
  * - `finished`: results locked.
  */
 export type TournamentStatus = "registration" | "active" | "finished";
 
 /** Self-service sign-ups: teams register through a shared link. */
 export type Registration = {
-  /** When sign-ups close on their own (ISO). `null`: open until the scorekeeper starts the tournament. */
+  /** When sign-ups close on their own (ISO). `null`: open until the scorekeeper closes them or the tournament finishes. */
   closesAt: string | null;
   /** How many teams can join (2–8). */
   maxTeams: number;
@@ -78,7 +79,7 @@ export type Tournament = {
   name: string;
   status: TournamentStatus;
   format: TournamentFormat;
-  /** Sign-up settings; `null` when the scorekeeper entered every team up front. */
+  /** Sign-up settings; `null` when the scorekeeper entered every team up front and never opened sign-ups. */
   registration: Registration | null;
   createdAt: string;
   /** Bumped on every change; realtime events carry it so clients know they are stale. */
@@ -100,7 +101,7 @@ export type AuditEventType =
   | "finished"
   | "reopened"
   | "removed"
-  // Sign-ups: a team joined, changed its entry or left; fixtures drawn; back to sign-ups.
+  // Sign-ups: a team joined, changed its entry or left; fixtures drawn; back to sign-ups (older tournaments only).
   | "registered"
   | "updated"
   | "withdrawn"

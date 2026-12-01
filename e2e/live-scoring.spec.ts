@@ -11,7 +11,7 @@ async function createTournament(page: Page, name: string) {
   await page.goto("/t/new");
   await page.getByPlaceholder("e.g. Winter Cup 2026").fill(name);
   // Sign-ups are the default; this test types every team in up front.
-  await page.getByRole("radio", { name: /I'll enter the teams/ }).click();
+  await page.getByRole("radio", { name: /Start playing now/ }).click();
   const players = page.getByPlaceholder("Name", { exact: true });
   // The last team gets no name, so it goes by its players: "Gus & Hal".
   const teams = [
@@ -27,7 +27,7 @@ async function createTournament(page: Page, name: string) {
   }
   await expect(page.getByLabel("Team 4 name")).toHaveAttribute("placeholder", "Gus & Hal");
   await page.getByPlaceholder("••••").fill("2468");
-  await page.getByRole("button", { name: "Create tournament" }).click();
+  await page.getByRole("button", { name: "Create & start playing" }).click();
   await page.waitForURL(/\/t\/[a-z0-9-]+\/admin$/);
   return new URL(page.url()).pathname.replace(/\/admin$/, "");
 }

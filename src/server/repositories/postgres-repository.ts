@@ -173,10 +173,27 @@ export class PostgresTournamentRepository implements TournamentRepository {
     return (await this.findBySlug(slug))!;
   }
 
-  async addTeam({ slug, expectedVersion, team, audit }: TeamAddition) {
+  async addTeam({ slug, expectedVersion, team, audit, registration, fixtures }: TeamAddition) {
     await this.db.transaction(async (tx) => {
-      const tournamentId = await this.claimVersion(tx, slug, expectedVersion);
+      const tournamentId = await this.claimVersion(
+        tx,
+        slug,
+        expectedVersion,
+        registration ? registrationColumns(registration) : {},
+      );
       await tx.insert(teams).values({ ...team, tournamentId });
+      if (fixtures) {
+        // Only the play order moves; results, versions and edit counts stay as they are.
+        for (const { id, order } of fixtures.reordered) {
+          await tx
+            .update(matches)
+            .set({ order })
+            .where(and(eq(matches.id, id), eq(matches.tournamentId, tournamentId)));
+        }
+        if (fixtures.added.length) {
+          await tx.insert(matches).values(fixtures.added.map((m) => toMatchRow(m, tournamentId)));
+        }
+      }
       await tx.insert(auditEvents).values(toAuditRow(audit));
     });
     return (await this.findBySlug(slug))!;

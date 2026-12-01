@@ -36,7 +36,7 @@ export function describeEvent(event: AuditEvent, snapshot: TournamentSnapshot): 
     case "withdrawn":
       return { title: `Team withdrew · ${event.reason ?? ""}`, detail: null };
     case "started":
-      return { title: "Sign-ups closed — fixtures drawn", detail: null };
+      return { title: "Tournament started — fixtures drawn", detail: null };
     case "opened":
       return { title: "Back to sign-ups — fixtures cleared", detail: null };
   }

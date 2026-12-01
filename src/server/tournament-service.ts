@@ -11,8 +11,8 @@ import type {
   TeamEntryInput,
 } from "@/contracts";
 import {
+  addLateFixtures,
   computeStandings,
-  DEFAULT_REGISTRATION,
   formatRemovalAudit,
   generateFixtures,
   isPast,
@@ -27,6 +27,7 @@ import {
   rosterTeam,
   sameResult,
   sameTeamEntry,
+  signUpSettings,
   signUpState,
   uniqueShortName,
   uniqueShortNames,
@@ -57,7 +58,8 @@ const SCOREKEEPER = "Scorekeeper";
 const FINAL_SCORE_UNDO_MS = 60_000;
 
 const CLOSED_MESSAGES: Record<SignUpClosedReason, string> = {
-  started: "Sign-ups have closed: the tournament has started.",
+  finished: "This tournament is finished, so no new teams can join.",
+  closed: "This tournament isn't taking sign-ups. Ask the scorekeeper to add your team.",
   deadline: "Sign-ups have closed. The scorekeeper can still add a late team.",
   full: "Every spot is taken. If a team drops out, a spot opens up again.",
 };
@@ -116,8 +118,15 @@ export function createTournamentService({ repo, publisher, now = () => new Date(
     );
   }
 
+  /** Entries can be changed or withdrawn until the fixtures are drawn; after that it's the scorekeeper's call. */
   function requireSignUps(snapshot: TournamentSnapshot) {
-    if (snapshot.tournament.status !== "registration") throw new AppError("locked", CLOSED_MESSAGES.started);
+    if (snapshot.tournament.status !== "registration") {
+      throw new AppError("locked", "The tournament has started. Ask the scorekeeper to change or remove a team.");
+    }
+  }
+
+  function requireNotFinished(snapshot: TournamentSnapshot) {
+    if (snapshot.tournament.status === "finished") throw new AppError("locked", CLOSED_MESSAGES.finished);
   }
 
   function requireTeam(snapshot: TournamentSnapshot, teamId: string): Team {
@@ -361,8 +370,8 @@ export function createTournamentService({ repo, publisher, now = () => new Date(
 
     /**
      * Moves the tournament through its phases. Sign-ups → play draws the
-     * fixtures from the teams that are in; play → sign-ups clears them again,
-     * but only before the first score, so no result is ever thrown away.
+     * fixtures from the teams that are in. There's no way back: teams can
+     * keep joining while it's played, so nothing ever needs redrawing.
      */
     async changeStatus(slug: string, input: ChangeStatusInput, ctx: RequestContext) {
       const snapshot = await getSnapshot(slug);
@@ -401,13 +410,16 @@ export function createTournamentService({ repo, publisher, now = () => new Date(
     /**
      * With sign-ups, the tournament opens in the "registration" phase with
      * whichever teams the scorekeeper already knows (maybe none) and no
-     * fixtures. Without, every team is entered now and play starts at once.
+     * fixtures, unless it starts right away and others join while it's
+     * played. Without sign-ups, every team is entered now and play starts
+     * at once.
      */
     async createTournament(input: CreateTournamentInput): Promise<TournamentSnapshot> {
       const registration = input.registration ? normalizeRegistration(input.registration) : null;
       if (registration?.closesAt && isPast(registration.closesAt, now())) {
         throw new AppError("validation", "Pick a closing time in the future.", { field: "registration.closesAt" });
       }
+      const startNow = input.startNow ?? !registration;
       const slug = await uniqueSlug(input.name);
       // Teams without a name go by their players' names ("Alex & Signe").
       const names = resolveTeamNames(input.teams);
@@ -426,7 +438,7 @@ export function createTournamentService({ repo, publisher, now = () => new Date(
           id: newId(),
           slug,
           name: input.name,
-          status: registration ? "registration" : "active",
+          status: startNow ? "active" : "registration",
           format: { ...input.format, pointsForWin: 3 },
           registration,
           createdAt: now().toISOString(),
@@ -434,15 +446,18 @@ export function createTournamentService({ repo, publisher, now = () => new Date(
         },
         pinHash: hashPin(input.pin),
         teams,
-        matches: registration ? [] : drawFixtures(teams, input.format.legs),
+        matches: startNow ? drawFixtures(teams, input.format.legs) : [],
       });
     },
 
     /**
-     * Sign a team up. Players can while sign-ups are open (before the
-     * deadline, with a spot left); the scorekeeper can add a late team after
-     * the deadline, but never past the number of spots. Retried on a
-     * concurrent change so a busy minute in Slack never loses a sign-up.
+     * Sign a team up, before the start or while the tournament is played.
+     * Players can while sign-ups are open (before the deadline, with a spot
+     * left). The scorekeeper can add a team any time before the finish, up
+     * to the grid's limit, and the spots grow to fit. Mid-tournament, the
+     * newcomer's fixtures are woven into the queue; no result changes.
+     * Retried on a concurrent change (a sign-up, a score) so a busy minute
+     * never loses a sign-up.
      */
     async registerTeam(
       slug: string,
@@ -452,24 +467,28 @@ export function createTournamentService({ repo, publisher, now = () => new Date(
     ): Promise<{ snapshot: TournamentSnapshot; team: Team }> {
       return retryOnConflict(async () => {
         const snapshot = await getSnapshot(slug);
-        requireSignUps(snapshot);
-        const { maxTeams } = snapshot.tournament.registration ?? DEFAULT_REGISTRATION;
+        const { tournament, teams } = snapshot;
+        requireNotFinished(snapshot);
         if (byScorekeeper) {
-          if (snapshot.teams.length >= maxTeams) {
-            throw new AppError("validation", `All ${maxTeams} spots are taken. Add a spot first.`);
+          if (teams.length >= MAX_TEAMS) {
+            throw new AppError("validation", `${MAX_TEAMS} teams is the most a tournament can have.`);
           }
         } else {
-          const state = signUpState(snapshot.tournament, snapshot.teams.length, now());
+          const state = signUpState(tournament, teams.length, now());
           if (!state.open) throw new AppError("locked", CLOSED_MESSAGES[state.reason]);
         }
-        requireNoConflicts(entry, snapshot.teams);
+        requireNoConflicts(entry, teams);
 
-        const team = rosterTeam(entry, snapshot.teams, { id: newId(), seed: nextSeed(snapshot.teams) });
+        const team = rosterTeam(entry, teams, { id: newId(), seed: nextSeed(teams) });
+        const settings = signUpSettings(tournament);
         const updated = await repo.addTeam({
           slug,
-          expectedVersion: snapshot.tournament.version,
+          expectedVersion: tournament.version,
           team,
           audit: teamAudit(snapshot, "registered", team.name, byScorekeeper ? SCOREKEEPER : team.members[0], ctx),
+          registration:
+            settings && teams.length >= settings.maxTeams ? { ...settings, maxTeams: teams.length + 1 } : undefined,
+          fixtures: tournament.status === "active" ? lateFixtures(snapshot, team.id) : undefined,
         });
         await broadcast(updated);
         return { snapshot: updated, team };
@@ -527,11 +546,15 @@ export function createTournamentService({ repo, publisher, now = () => new Date(
       });
     },
 
-    /** The scorekeeper moves the deadline (a past time closes sign-ups now) or changes the number of spots. */
+    /**
+     * The scorekeeper opens or closes sign-ups (a past deadline closes them
+     * now), moves the deadline or changes the number of spots: before the
+     * start or while the tournament is played.
+     */
     async updateSignUps(slug: string, input: SignUpSettingsInput): Promise<TournamentSnapshot> {
       return retryOnConflict(async () => {
         const snapshot = await getSnapshot(slug);
-        requireSignUps(snapshot);
+        requireNotFinished(snapshot);
         const registration = normalizeRegistration(input);
         const teamCount = snapshot.teams.length;
         if (registration.maxTeams < teamCount) {
@@ -575,8 +598,19 @@ export function createTournamentService({ repo, publisher, now = () => new Date(
     return generateFixtures(ids, legs).map((f) => ({ ...f, id: newId(), result: null, version: 1, editCount: 0 }));
   }
 
+  /** What joining mid-tournament changes: the newcomer's fixtures, and the order of the ones still to play. */
+  function lateFixtures({ tournament, teams, matches }: TournamentSnapshot, teamId: string) {
+    const opponents = [...teams].sort((a, b) => a.seed - b.seed).map((t) => t.id);
+    const next = addLateFixtures(matches, teamId, opponents, tournament.format.legs, newId);
+    const before = new Map(matches.map((m) => [m.id, m.order]));
+    return {
+      added: next.filter((m) => !before.has(m.id)),
+      reordered: next.filter((m) => before.has(m.id) && before.get(m.id) !== m.order).map(({ id, order }) => ({ id, order })),
+    };
+  }
+
   function phaseChange(snapshot: TournamentSnapshot, input: ChangeStatusInput, ctx: RequestContext): PhaseChange {
-    const { tournament, teams, matches } = snapshot;
+    const { tournament, teams } = snapshot;
     const base = { slug: tournament.slug, expectedVersion: tournament.version };
 
     if (tournament.status === "registration" && input.status === "active") {
@@ -592,26 +626,12 @@ export function createTournamentService({ repo, publisher, now = () => new Date(
       };
     }
 
-    if (tournament.status === "active" && input.status === "registration") {
-      if (matches.some((m) => m.result)) {
-        throw new AppError("locked", "Scores are already in, so the teams are locked.");
-      }
-      // A deadline that has passed would close sign-ups again the moment they reopen.
-      const settings = tournament.registration ?? DEFAULT_REGISTRATION;
-      const registration: Registration = {
-        closesAt: isPast(settings.closesAt, now()) ? null : settings.closesAt,
-        maxTeams: Math.min(MAX_TEAMS, Math.max(settings.maxTeams, teams.length)),
-      };
-      return {
-        ...base,
-        status: "registration",
-        registration,
-        matches: [],
-        audit: audit(snapshot, { type: "opened", matchId: null, before: null, after: null, actor: input.actor }, ctx),
-      };
-    }
-
-    throw new AppError("validation", "A finished tournament can't go back to sign-ups.");
+    throw new AppError(
+      "validation",
+      tournament.status === "finished"
+        ? "A finished tournament can't go back to sign-ups."
+        : "The tournament has started, so there's no going back to sign-ups. New teams can still join while it's played.",
+    );
   }
 
   async function uniqueSlug(name: string) {

@@ -96,6 +96,14 @@ export class MemoryTournamentRepository implements TournamentRepository {
   async addTeam(change: TeamAddition) {
     const row = this.requireVersion(change.slug, change.expectedVersion);
     row.snapshot.teams.push(structuredClone(change.team));
+    if (change.registration) row.snapshot.tournament.registration = structuredClone(change.registration);
+    if (change.fixtures) {
+      const order = new Map(change.fixtures.reordered.map((m) => [m.id, m.order]));
+      row.snapshot.matches = [
+        ...row.snapshot.matches.map((m) => ({ ...m, order: order.get(m.id) ?? m.order })),
+        ...structuredClone(change.fixtures.added),
+      ].sort((a, b) => a.order - b.order);
+    }
     return this.commit(row, change.audit);
   }
 

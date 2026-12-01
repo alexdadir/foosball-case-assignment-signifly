@@ -18,7 +18,7 @@ import {
 import { Button } from "@/ui/button";
 import { cn } from "@/ui/cn";
 import { Field, Input } from "@/ui/field";
-import { Close, Plus, Share, Users } from "@/ui/icons";
+import { Check, Close, Plus, Share, Users } from "@/ui/icons";
 import { Monogram } from "@/ui/monogram";
 import { useToast } from "@/ui/toast";
 import { DeadlinePicker } from "../registration/deadline-picker";
@@ -26,7 +26,11 @@ import { DeadlineText } from "../registration/sign-up-status";
 import { SpotsStepper } from "../registration/spots-stepper";
 
 type TeamDraft = { key: number; name: string; player1: string; player2: string; color: TeamColor };
-/** How teams get in: they sign up through a shared link, or the scorekeeper types them all in now. */
+/**
+ * How it starts: teams sign up through a shared link first, or the
+ * scorekeeper enters who's here and play starts now (others can still join
+ * while it's played).
+ */
 type Mode = "signups" | "manual";
 
 const emptyTeam = (key: number): TeamDraft => ({ key, name: "", player1: "", player2: "", color: colorForIndex(key) });
@@ -41,6 +45,7 @@ export function CreateTournamentForm() {
   const [mode, setMode] = useState<Mode>("signups");
   const [closesAt, setClosesAt] = useState<string | null>(null);
   const [maxTeams, setMaxTeams] = useState(MAX_TEAMS);
+  const [openToOthers, setOpenToOthers] = useState(true);
   const [teams, setTeams] = useState<TeamDraft[]>([]);
   const [nextKey, setNextKey] = useState(0);
   const [targetScore, setTargetScore] = useState(10);
@@ -60,7 +65,8 @@ export function CreateTournamentForm() {
       color: t.color,
       members: [t.player1, t.player2].map((p) => p.trim()).filter(Boolean),
     })),
-    registration: signUps ? { closesAt, maxTeams } : null,
+    registration: signUps ? { closesAt, maxTeams } : openToOthers ? { closesAt: null, maxTeams: MAX_TEAMS } : null,
+    startNow: !signUps,
   };
   const parsed = CreateTournamentSchema.safeParse(input);
   const errors = new Map<string, string>();
@@ -135,6 +141,7 @@ export function CreateTournamentForm() {
     try {
       const { slug } = await tournamentClient.create(parsed.data);
       if (signUps) toast.show({ message: "Sign-ups are open. Share the link and watch the teams roll in." });
+      else if (openToOthers) toast.show({ message: "Game on. Share the link: others can join while you play." });
       router.push(`/t/${slug}/admin`);
     } catch (e) {
       setServerError(e instanceof Error ? e.message : "Could not create the tournament.");
@@ -168,7 +175,7 @@ export function CreateTournamentForm() {
             <>Everyone signs their own team up from a link. You keep the final say: add, edit or remove any team.</>
           ) : (
             <>
-              {teams.length} of {MAX_TEAMS} · tap a tile to change its colour.
+              Enter the teams who are here. {teams.length} of {MAX_TEAMS} · tap a tile to change its colour.
               <br />
               Just add the players — team names are optional and default to &ldquo;Alex &amp; Signe&rdquo;.
             </>
@@ -189,9 +196,9 @@ export function CreateTournamentForm() {
             selected={!signUps}
             onSelect={() => chooseMode("manual")}
             icon={<Users size={20} />}
-            title="I'll enter the teams"
+            title="Start playing now"
           >
-            Type in every team now. The fixtures are drawn and play starts right away.
+            Enter the teams who are here and play right away. Others can still join while you play.
           </ModeOption>
         </div>
 
@@ -331,6 +338,33 @@ export function CreateTournamentForm() {
           >
             <Plus /> {signUps && teams.length === 0 ? "Add a team now" : "Add team"}
           </Button>
+          {!signUps ? (
+            <label className="mt-10 flex max-w-[56ch] cursor-pointer items-start gap-3">
+              <input
+                type="checkbox"
+                checked={openToOthers}
+                onChange={(e) => setOpenToOthers(e.target.checked)}
+                className="peer sr-only"
+              />
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "mt-1 inline-flex size-5 shrink-0 items-center justify-center rounded-[3px] border transition-colors",
+                  "peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-fg",
+                  openToOthers ? "border-inverse-bg bg-inverse-bg text-inverse-fg" : "border-fg/35 bg-bg",
+                )}
+              >
+                {openToOthers ? <Check size="0.8em" /> : null}
+              </span>
+              <span>
+                <span className="block t-medium">Others can join while you play</span>
+                <span className="mt-1 block t-small text-muted">
+                  Share the link: a team that joins later plays everyone, and its matches slot into the queue. Close
+                  sign-ups any time. Unticked, only you can add teams.
+                </span>
+              </span>
+            </label>
+          ) : null}
         </div>
       </Section>
 
@@ -410,11 +444,12 @@ export function CreateTournamentForm() {
             ) : (
               <>
                 {teams.length} teams · {total} matches · first to {targetScore}
+                {openToOthers ? <span className="max-sm:hidden"> · others can join</span> : null}
               </>
             )}
           </p>
           <Button type="submit" size="lg" disabled={pending} className="shrink-0 max-sm:flex-1">
-            {pending ? "Creating…" : signUps ? "Create & open sign-ups" : "Create tournament"}
+            {pending ? "Creating…" : signUps ? "Create & open sign-ups" : "Create & start playing"}
           </Button>
         </div>
       </div>

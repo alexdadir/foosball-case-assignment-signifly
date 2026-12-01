@@ -5,7 +5,7 @@ test.describe.configure({ mode: "serial" });
 async function createManualTournament(page: Page, name: string) {
   await page.goto("/t/new");
   await page.getByPlaceholder("e.g. Winter Cup 2026").fill(name);
-  await page.getByRole("radio", { name: /I'll enter the teams/ }).click();
+  await page.getByRole("radio", { name: /Start playing now/ }).click();
   const players = page.getByPlaceholder("Name", { exact: true });
   const teams = [
     ["Rod Rockets", "Ann", "Bo"],
@@ -19,7 +19,7 @@ async function createManualTournament(page: Page, name: string) {
     await players.nth(i * 2 + 1).fill(p2);
   }
   await page.getByPlaceholder("••••").fill("2468");
-  await page.getByRole("button", { name: "Create tournament" }).click();
+  await page.getByRole("button", { name: "Create & start playing" }).click();
   await page.waitForURL(/\/t\/[a-z0-9-]+\/admin$/);
   return new URL(page.url()).pathname.replace(/\/admin$/, "");
 }

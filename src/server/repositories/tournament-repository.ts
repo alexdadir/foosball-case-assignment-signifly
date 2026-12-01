@@ -51,14 +51,26 @@ export type StatusChange = {
  * the use-case validated against, so two people taking the last spot at the
  * same moment can't both get it: the second one is re-checked from scratch.
  */
-export type TeamAddition = { slug: string; expectedVersion: number; team: Team; audit: AuditEvent };
+export type TeamAddition = {
+  slug: string;
+  expectedVersion: number;
+  team: Team;
+  audit: AuditEvent;
+  /** When the scorekeeper adds a team past the last spot, the spots grow with it. */
+  registration?: Registration;
+  /**
+   * Joining mid-tournament: the newcomer's fixtures to insert, and the new
+   * play order of matches already there. Results are never touched.
+   */
+  fixtures?: { added: Match[]; reordered: Array<Pick<Match, "id" | "order">> };
+};
 export type TeamUpdate = { slug: string; expectedVersion: number; team: Team; audit: AuditEvent };
 /** Removes a team, deletes its fixtures, and compacts remaining match `order` numbers (`1..N`). */
 export type TeamRemoval = { slug: string; expectedVersion: number; teamId: string; audit: AuditEvent };
 export type TournamentDeletion = { slug: string; expectedVersion: number };
 export type RegistrationUpdate = { slug: string; expectedVersion: number; registration: Registration };
 
-/** Into play (fixtures drawn) or back to sign-ups (fixtures cleared). */
+/** Into play: the fixtures are drawn from the teams that are in. */
 export type PhaseChange = {
   slug: string;
   expectedVersion: number;

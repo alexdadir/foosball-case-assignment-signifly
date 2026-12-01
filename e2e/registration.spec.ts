@@ -98,3 +98,58 @@ test("only a team's own browser, or the scorekeeper, can change its sign-up", as
   await owner.close();
   await stranger.close();
 });
+
+test("a team joins after the first score, and its matches go into the queue", async ({ page, browser }, testInfo) => {
+  // Three colleagues start playing right away; sign-ups stay open for others.
+  await page.goto("/t/new");
+  await page.getByPlaceholder("e.g. Winter Cup 2026").fill(`Late entry ${testInfo.project.name} ${Date.now()}`);
+  await page.getByRole("radio", { name: /Start playing now/ }).click();
+  await expect(page.getByRole("checkbox", { name: /Others can join while you play/ })).toBeChecked();
+  const players = page.getByPlaceholder("Name", { exact: true });
+  for (const [i, name] of ["Ann Berg", "Cy Dahl", "Ed Falk"].entries()) await players.nth(i * 2).fill(name);
+  await page.getByRole("button", { name: "Remove team 4" }).click();
+  await page.getByPlaceholder("••••").fill("2468");
+  await page.getByRole("button", { name: "Create & start playing" }).click();
+  await page.waitForURL(/\/t\/[a-z0-9-]+\/admin$/);
+  const path = new URL(page.url()).pathname.replace(/\/admin$/, "");
+  const api = `/api/tournaments${path.replace(/^\/t/, "")}`;
+  await expect(page.getByText("0 of 3 played")).toBeVisible();
+
+  // The first game is played.
+  const { matches } = (await (await page.request.get(api)).json()) as {
+    matches: Array<{ id: string; order: number; version: number }>;
+  };
+  const first = matches.find((m) => m.order === 1)!;
+  const scored = await page.request.put(`${api}/matches/${first.id}/result`, {
+    data: { homeScore: 10, awayScore: 7, expectedVersion: first.version, actor: "Ann Berg" },
+  });
+  expect(scored.ok()).toBe(true);
+  await expect(page.getByText("1 of 3 played")).toBeVisible();
+
+  // A colleague walks by: the dashboard offers to join, and the form says what joining means.
+  const context = await browser.newContext();
+  const late = await context.newPage();
+  await late.goto(path);
+  await late.getByRole("link", { name: "Join", exact: true }).click();
+  await expect(late.getByRole("heading", { name: "Join the tournament" })).toBeVisible();
+  await expect(late.getByText(/joining adds 3 matches/)).toBeVisible();
+  await late.getByLabel(/^Your name/).fill("Gus Kirk");
+  await late.getByRole("button", { name: "Sign up", exact: true }).click();
+
+  // Straight onto the scoreboard, with three new matches and the played one untouched.
+  await expect(late.getByText("Playing as Gus Kirk")).toBeVisible({ timeout: 20_000 });
+  await expect(late.getByText("1 of 6 played")).toBeVisible();
+  await expect(page.getByText("1 of 6 played")).toBeVisible({ timeout: 20_000 });
+
+  // The scorekeeper closes sign-ups: the link now shows the tournament instead of the form.
+  await page.getByRole("button", { name: "Close sign-ups" }).click();
+  await expect(page.getByRole("heading", { name: "Sign-ups are closed" })).toBeVisible();
+  const after = await browser.newContext();
+  const visitor = await after.newPage();
+  await visitor.goto(`${path}/join`);
+  await expect(visitor.getByText("Sign-ups have closed. Here's how the tournament is going.")).toBeVisible();
+  await expect(visitor.getByRole("link", { name: "Join", exact: true })).toHaveCount(0);
+
+  await context.close();
+  await after.close();
+});

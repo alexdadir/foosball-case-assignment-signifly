@@ -8,6 +8,7 @@ import { cn } from "@/ui/cn";
 import { Screen, Share, Trash } from "@/ui/icons";
 import { RelativeTime } from "@/ui/relative-time";
 import { describeEvent, signature } from "../history/describe-event";
+import { LateSignUpsPanel } from "../registration/late-sign-ups";
 
 const EDITS = new Set<AuditEvent["type"]>(["corrected", "cleared"]);
 const RESULT_EVENTS = new Set<AuditEvent["type"]>(["recorded", "corrected", "cleared"]);
@@ -19,6 +20,7 @@ const RESULT_EVENTS = new Set<AuditEvent["type"]>(["recorded", "corrected", "cle
  * - All matches played but still active (only after a reopen — the last score
  *   finishes the tournament by itself): prompt to lock the results again.
  * - Live oversight: feed of recent score edits with one-tap revert.
+ * - Sign-ups while it's played: open or close them, or add a team by hand.
  */
 export function ScorekeeperPanel({
   view,
@@ -27,7 +29,6 @@ export function ScorekeeperPanel({
   onShare,
   onFinish,
   onEnterScore,
-  onOpenSignUps,
   onDelete,
 }: {
   view: TournamentView;
@@ -37,8 +38,6 @@ export function ScorekeeperPanel({
   onShare: () => void;
   onFinish: () => void;
   onEnterScore: (match: Match) => void;
-  /** Back to sign-ups — only offered before the first score. */
-  onOpenSignUps: () => void;
   /** Open the delete-tournament confirmation sheet. */
   onDelete: () => void;
 }) {
@@ -78,15 +77,6 @@ export function ScorekeeperPanel({
               </Button>
             ) : null}
           </div>
-          {canEdit ? (
-            <p className="mt-5 t-small text-muted">
-              {view.tournament.registration ? "Someone missed sign-ups?" : "Rather let more teams sign up?"}{" "}
-              <button type="button" onClick={onOpenSignUps} className="hover-line text-fg">
-                {view.tournament.registration ? "Reopen sign-ups" : "Open sign-ups"}
-              </button>{" "}
-              — possible until the first score is in.
-            </p>
-          ) : null}
         </div>
       ) : null}
 
@@ -160,6 +150,12 @@ export function ScorekeeperPanel({
               })}
             </ul>
           ) : null}
+        </div>
+      ) : null}
+
+      {canEdit ? (
+        <div className="hairline hairline-soft pt-6">
+          <LateSignUpsPanel tournament={view.tournament} teams={view.teams} />
         </div>
       ) : null}
 

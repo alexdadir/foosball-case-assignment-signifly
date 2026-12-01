@@ -61,7 +61,7 @@ export function RegistrationConsole({
   const { register, update, withdraw, settings } = useSignUpMutations(slug);
   const status = useStatusMutation(slug);
   const removeTournament = useDeleteTournament(slug);
-  const now = useNow(15_000);
+  const now = useNow(15_000, snapshot.tournament.registration?.closesAt);
   const [sheet, setSheet] = useState<SheetState>(null);
   const [switcherOpen, setSwitcherOpen] = useState(false);
 
@@ -150,8 +150,8 @@ export function RegistrationConsole({
                   variant="outline"
                   size="sm"
                   onClick={() => setSheet({ kind: "add" })}
-                  disabled={full}
-                  title={full ? "Every spot is taken. Add a spot under settings first." : undefined}
+                  disabled={teams.length >= MAX_TEAMS}
+                  title={teams.length >= MAX_TEAMS ? `${MAX_TEAMS} teams is as many as the grid fits.` : undefined}
                 >
                   <Plus /> Add a team
                 </Button>
@@ -236,7 +236,11 @@ export function RegistrationConsole({
             pending={register.isPending}
             error={register.error}
             onCancel={close}
-            footnote="Logged as added by the scorekeeper. You can add teams after the deadline too."
+            footnote={
+              full
+                ? "Logged as added by the scorekeeper. Every spot is taken, so this adds one."
+                : "Logged as added by the scorekeeper. You can add teams after the deadline too."
+            }
             onSubmit={(entry) => register.mutate({ ...entry, byScorekeeper: true }, { onSuccess: close })}
           />
         ) : sheet?.kind === "edit" ? (
@@ -319,7 +323,7 @@ function StartPanel({ snapshot, onStart }: { snapshot: TournamentSnapshot; onSta
       </h2>
       <p className="mt-2 t-regular text-muted">
         {ready
-          ? `Closes sign-ups and draws ${matches} ${matches === 1 ? "match" : "matches"} for ${teams.length} teams.`
+          ? `Draws ${matches} ${matches === 1 ? "match" : "matches"} for ${teams.length} teams. Latecomers can still join while you play.`
           : `You need at least ${MIN_TEAMS} teams. ${teams.length === 0 ? "None" : "One"} so far.`}
       </p>
       <Button size="lg" className="mt-6 w-full" disabled={!ready} onClick={onStart}>
@@ -412,7 +416,7 @@ function SettingsPanel({
             </>
           ) : state.open ? (
             <>
-              <p className="t-small text-muted">Everyone in already? Stop new sign-ups without starting yet.</p>
+              <p className="t-small text-muted">Everyone in? Stop new sign-ups. You can reopen them any time, even mid-tournament.</p>
               <Button
                 variant="outline"
                 size="sm"

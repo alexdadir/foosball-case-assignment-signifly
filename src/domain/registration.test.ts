@@ -31,10 +31,16 @@ describe("signUpState", () => {
     expect(signUpState(open, 4, now)).toEqual({ open: false, reason: "full" });
   });
 
-  it("stays open without a deadline until the tournament starts", () => {
+  it("stays open without a deadline while the tournament is played, until it finishes", () => {
     const noDeadline = { status: "registration" as const, registration: { closesAt: null, maxTeams: 8 } };
     expect(signUpState(noDeadline, 0, now)).toMatchObject({ open: true, spotsLeft: 8 });
-    expect(signUpState({ ...noDeadline, status: "active" }, 3, now)).toEqual({ open: false, reason: "started" });
+    expect(signUpState({ ...noDeadline, status: "active" }, 3, now)).toMatchObject({ open: true, spotsLeft: 5 });
+    expect(signUpState({ ...noDeadline, status: "finished" }, 3, now)).toEqual({ open: false, reason: "finished" });
+  });
+
+  it("is closed to players when the scorekeeper entered the teams and never opened sign-ups", () => {
+    expect(signUpState({ status: "active", registration: null }, 3, now)).toEqual({ open: false, reason: "closed" });
+    expect(signUpState({ status: "registration", registration: null }, 0, now)).toMatchObject({ open: true });
   });
 });
 

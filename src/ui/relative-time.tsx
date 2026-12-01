@@ -25,13 +25,22 @@ export function formatDateTime(iso: string) {
   });
 }
 
-/** Ticks every 30 s so "2 min ago" stays honest on an always-on screen. */
-export function useNow(intervalMs = 30_000) {
+/**
+ * Ticks every 30 s so "2 min ago" stays honest on an always-on screen.
+ * `resetKey`: re-read the clock right away when it changes, e.g. a deadline
+ * that was just set to "now" shouldn't wait for the next tick to count.
+ */
+export function useNow(intervalMs = 30_000, resetKey?: string | null) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), intervalMs);
-    return () => clearInterval(id);
-  }, [intervalMs]);
+    const tick = () => setNow(Date.now());
+    const immediate = setTimeout(tick, 0);
+    const id = setInterval(tick, intervalMs);
+    return () => {
+      clearTimeout(immediate);
+      clearInterval(id);
+    };
+  }, [intervalMs, resetKey]);
   return now;
 }
 

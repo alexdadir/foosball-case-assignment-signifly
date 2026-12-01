@@ -55,6 +55,15 @@ describe("creating a tournament with sign-ups", () => {
     expect(snapshot.matches).toEqual([]);
   });
 
+  it("can start playing right away and keep sign-ups open", async () => {
+    const { service } = setup();
+    const snapshot = await service.createTournament(signUpCup({ teams: [alex, freja], startNow: true }));
+    expect(snapshot.tournament.status).toBe("active");
+    expect(snapshot.matches).toHaveLength(1);
+    const { snapshot: joined } = await service.registerTeam(snapshot.tournament.slug, ida, ctx);
+    expect(joined.matches).toHaveLength(3);
+  });
+
   it("refuses a deadline that has already passed", async () => {
     const { service } = setup();
     await expectCode(
@@ -63,9 +72,11 @@ describe("creating a tournament with sign-ups", () => {
     );
   });
 
-  it("needs two teams up front only without sign-ups", () => {
+  it("needs two teams up front only when play starts right away", () => {
     expect(CreateTournamentSchema.safeParse(signUpCup()).success).toBe(true);
     expect(CreateTournamentSchema.safeParse(signUpCup({ registration: null })).success).toBe(false);
+    expect(CreateTournamentSchema.safeParse(signUpCup({ startNow: true })).success).toBe(false);
+    expect(CreateTournamentSchema.safeParse(signUpCup({ startNow: true, teams: [alex, freja] })).success).toBe(true);
     expect(
       CreateTournamentSchema.safeParse(
         signUpCup({ teams: [alex, freja, ida], registration: { closesAt: null, maxTeams: 2 } }),
@@ -121,12 +132,22 @@ describe("signing up", () => {
     expect(team.name).toBe("Alex & Signe");
   });
 
-  it("stops at the number of spots, for everyone", async () => {
+  it("stops players at the number of spots; the scorekeeper's team adds a spot", async () => {
     const { service } = setup();
     const { tournament } = await service.createTournament(signUpCup({ registration: { closesAt: null, maxTeams: 2 } }));
     await service.registerTeam(tournament.slug, alex, ctx);
     await service.registerTeam(tournament.slug, freja, ctx);
     await expectCode(service.registerTeam(tournament.slug, ida, ctx), "locked");
+    const { snapshot } = await service.registerTeam(tournament.slug, ida, ctx, { byScorekeeper: true });
+    expect(snapshot.tournament.registration?.maxTeams).toBe(3);
+  });
+
+  it("never goes past eight teams, even for the scorekeeper", async () => {
+    const { service } = setup();
+    const { tournament } = await service.createTournament(signUpCup({ registration: { closesAt: null, maxTeams: 8 } }));
+    for (let i = 0; i < 8; i++) {
+      await service.registerTeam(tournament.slug, { name: "", members: [`Player ${i}`], color: "green" }, ctx);
+    }
     await expectCode(service.registerTeam(tournament.slug, ida, ctx, { byScorekeeper: true }), "validation");
   });
 
@@ -208,7 +229,6 @@ describe("starting the tournament", () => {
     expect(started.tournament.status).toBe("active");
     expect(started.matches).toHaveLength(3);
     expect((await service.history(slug))[0]).toMatchObject({ type: "started", actor: "Liv" });
-    await expectCode(service.registerTeam(slug, { ...alex, members: ["Mads Kjær"] }, ctx), "locked");
   });
 
   it("needs two teams", async () => {
@@ -228,47 +248,87 @@ describe("starting the tournament", () => {
     );
   });
 
-  it("can go back to sign-ups until the first score, then the teams are locked", async () => {
-    const { service, slug, snapshot } = await withTeams(3);
+  it("doesn't go back to sign-ups once started: teams join while it's played instead", async () => {
+    const { service, slug, snapshot } = await withTeams(2);
     const started = await service.changeStatus(slug, { status: "active", expectedVersion: snapshot.tournament.version }, ctx);
-    const reopened = await service.changeStatus(
-      slug,
-      { status: "registration", expectedVersion: started.tournament.version },
-      ctx,
-    );
-    expect(reopened.tournament.status).toBe("registration");
-    expect(reopened.matches).toEqual([]);
-    expect(reopened.teams).toHaveLength(3);
-
-    const again = await service.changeStatus(slug, { status: "active", expectedVersion: reopened.tournament.version }, ctx);
-    const match = again.matches[0];
-    const scored = await service.recordResult(
-      slug,
-      match.id,
-      { homeScore: 10, awayScore: 4, expectedVersion: match.version, actor: "Alex" },
-      ctx,
-    );
     await expectCode(
-      service.changeStatus(slug, { status: "registration", expectedVersion: scored.tournament.version }, ctx),
-      "locked",
+      service.changeStatus(slug, { status: "registration", expectedVersion: started.tournament.version }, ctx),
+      "validation",
     );
-  });
-
-  it("can open sign-ups on a tournament created with its teams, before any score", async () => {
-    const { service } = setup();
-    const created = await service.createTournament(signUpCup({ teams: [alex, freja], registration: null }));
-    expect(created.tournament.status).toBe("active");
-    const opened = await service.changeStatus(
-      created.tournament.slug,
-      { status: "registration", expectedVersion: created.tournament.version },
-      ctx,
-    );
-    expect(opened.tournament.registration).toEqual({ closesAt: null, maxTeams: 8 });
-    await service.registerTeam(created.tournament.slug, ida, ctx);
   });
 
   it("keeps scores out until the fixtures are drawn", async () => {
     const { service, slug } = await withTeams(2);
     await expectCode(service.renameTeam(slug, "any", { name: "X", actor: "Alex" }, ctx), "locked");
+  });
+});
+
+describe("joining while the tournament is played", () => {
+  async function underway() {
+    const harness = setup();
+    const { tournament } = await harness.service.createTournament(signUpCup({ teams: [alex, freja, ida], startNow: true }));
+    const [first] = tournament.status === "active" ? (await harness.service.getSnapshot(tournament.slug)).matches : [];
+    const scored = await harness.service.recordResult(
+      tournament.slug,
+      first.id,
+      { homeScore: 10, awayScore: 6, expectedVersion: first.version, actor: "Alex Dadi" },
+      ctx,
+    );
+    return { ...harness, slug: tournament.slug, scored };
+  }
+
+  const mads = { name: "", members: ["Mads Kjær"], color: "coral" as const };
+
+  it("lets a team join after the first score, and adds its matches without touching any result", async () => {
+    const { service, slug, scored } = await underway();
+    const { snapshot, team } = await service.registerTeam(slug, mads, ctx);
+
+    expect(snapshot.teams).toHaveLength(4);
+    expect(snapshot.matches).toHaveLength(6);
+    expect(snapshot.matches.filter((m) => m.homeTeamId === team.id || m.awayTeamId === team.id)).toHaveLength(3);
+    const played = scored.matches.find((m) => m.result)!;
+    expect(snapshot.matches.find((m) => m.id === played.id)).toEqual(played);
+    expect(snapshot.matches.map((m) => m.order).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect((await service.history(slug))[0]).toMatchObject({ type: "registered", reason: "Mads", actor: "Mads Kjær" });
+  });
+
+  it("follows the same sign-up rules: closed sign-ups stop players, not the scorekeeper", async () => {
+    const { service, slug, scored } = await underway();
+    await service.updateSignUps(slug, { closesAt: start.toISOString(), maxTeams: 8 });
+    await expectCode(service.registerTeam(slug, mads, ctx), "locked");
+    const { snapshot } = await service.registerTeam(slug, mads, ctx, { byScorekeeper: true });
+    expect(snapshot.matches).toHaveLength(scored.matches.length + 3);
+  });
+
+  it("is only for the scorekeeper when the tournament was created without sign-ups, until they open them", async () => {
+    const { service } = setup();
+    const created = await service.createTournament(signUpCup({ teams: [alex, freja], registration: null }));
+    const slug = created.tournament.slug;
+    await expectCode(service.registerTeam(slug, ida, ctx), "locked");
+    await service.registerTeam(slug, ida, ctx, { byScorekeeper: true });
+    await service.updateSignUps(slug, { closesAt: null, maxTeams: 8 });
+    const { snapshot } = await service.registerTeam(slug, mads, ctx);
+    expect(snapshot.matches).toHaveLength(6);
+  });
+
+  it("stops at the final score", async () => {
+    const { service } = setup();
+    const created = await service.createTournament(signUpCup({ teams: [alex, freja], startNow: true }));
+    const [only] = created.matches;
+    await service.recordResult(
+      created.tournament.slug,
+      only.id,
+      { homeScore: 10, awayScore: 2, expectedVersion: only.version, actor: "Alex Dadi" },
+      ctx,
+    );
+    await expectCode(service.registerTeam(created.tournament.slug, ida, ctx), "locked");
+    await expectCode(service.registerTeam(created.tournament.slug, ida, ctx, { byScorekeeper: true }), "locked");
+  });
+
+  it("leaves changing or withdrawing a started team to the scorekeeper", async () => {
+    const { service, slug } = await underway();
+    const { team } = await service.registerTeam(slug, mads, ctx);
+    await expectCode(service.withdrawTeam(slug, team.id, ctx, { actor: null }), "locked");
+    await expectCode(service.updateTeamEntry(slug, team.id, { ...mads, name: "Late Show" }, ctx, { actor: null }), "locked");
   });
 });

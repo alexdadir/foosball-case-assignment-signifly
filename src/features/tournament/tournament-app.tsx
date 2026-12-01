@@ -8,17 +8,25 @@ import { useRenameTeam } from "@/client/hooks/use-team-name";
 import { useTournament } from "@/client/hooks/use-tournament";
 import { useTournamentView, type TournamentView } from "@/client/hooks/use-tournament-view";
 import type { SessionInfo } from "@/contracts";
-import { MIN_TEAMS, opponentOf, teamQueue, type Match, type Team, type TournamentSnapshot } from "@/domain";
+import {
+  MIN_TEAMS,
+  opponentOf,
+  signUpState,
+  teamQueue,
+  type Match,
+  type Team,
+  type TournamentSnapshot,
+} from "@/domain";
 import { Button, ButtonLink } from "@/ui/button";
 import { cn } from "@/ui/cn";
-import { ArrowLeft, ChevronDown, Lock, Pencil, Screen, Share } from "@/ui/icons";
+import { ArrowLeft, ChevronDown, Lock, Pencil, Plus, Screen, Share } from "@/ui/icons";
 import { LiveDot, type ConnectionStatus } from "@/ui/live-dot";
+import { useNow } from "@/ui/relative-time";
 import { Tabs } from "@/ui/tabs";
 import { useToast } from "@/ui/toast";
 import { DeleteTournamentSheet } from "../admin/delete-tournament-sheet";
 import { RemoveTeamSheet } from "../admin/remove-team-sheet";
 import { ScorekeeperPanel } from "../admin/scorekeeper-panel";
-import { ReopenSignUpsSheet } from "../registration/start-sheet";
 import { StatusSheet } from "../admin/status-sheet";
 import { UnlockForm } from "../admin/unlock-form";
 import { CelebrationOverlay } from "../celebration/celebration-overlay";
@@ -93,7 +101,6 @@ export function TournamentApp({
   const [whoOpen, setWhoOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
-  const [signUpsOpen, setSignUpsOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const panelVisible = useInView(panelRef);
 
@@ -169,7 +176,6 @@ export function TournamentApp({
                 onShare={() => setShareOpen(true)}
                 onFinish={() => setStatusOpen(true)}
                 onEnterScore={enterScore}
-                onOpenSignUps={() => setSignUpsOpen(true)}
                 onDelete={() => setDeleteOpen(true)}
                 onRevert={(event, match) => {
                   if (!event.before) return;
@@ -365,20 +371,6 @@ export function TournamentApp({
       <TournamentSwitcher open={switcherOpen} currentSlug={slug} onClose={() => setSwitcherOpen(false)} />
       <CelebrationOverlay celebration={celebration.active} onDismiss={celebration.dismiss} />
       {scorekeeper ? (
-        <ReopenSignUpsSheet
-          open={signUpsOpen}
-          snapshot={snapshot}
-          pending={status.isPending}
-          onClose={() => setSignUpsOpen(false)}
-          onConfirm={() =>
-            status.mutate(
-              { status: "registration", expectedVersion: view.tournament.version },
-              { onSettled: () => setSignUpsOpen(false) },
-            )
-          }
-        />
-      ) : null}
-      {scorekeeper ? (
         <StatusSheet
           open={statusOpen}
           view={view}
@@ -437,6 +429,9 @@ function Header({
 }) {
   const { tournament, teams, progress } = view;
   const slug = tournament.slug;
+  const now = useNow(30_000, tournament.registration?.closesAt);
+  // Room for latecomers: the sign-up form adds a team mid-tournament.
+  const signUpsOpen = signUpState(tournament, teams.length, new Date(now)).open;
   const format = `${tournament.format.legs === 2 ? "Double" : "Single"} round-robin · first to ${tournament.format.targetScore}`;
 
   return (
@@ -475,9 +470,16 @@ function Header({
             <Screen /> Screen mode
           </ButtonLink>
           {mode === "public" ? (
-            <ButtonLink href={`/t/${slug}/admin`} variant="ghost" size="sm" className="text-muted">
-              <Pencil /> Scorekeeper
-            </ButtonLink>
+            <>
+              {signUpsOpen ? (
+                <ButtonLink href={`/t/${slug}/join`} size="sm">
+                  <Plus /> Join
+                </ButtonLink>
+              ) : null}
+              <ButtonLink href={`/t/${slug}/admin`} variant="ghost" size="sm" className="text-muted">
+                <Pencil /> Scorekeeper
+              </ButtonLink>
+            </>
           ) : (
             <>
               <ButtonLink href={`/t/${slug}`} variant="ghost" size="sm" className="text-muted">

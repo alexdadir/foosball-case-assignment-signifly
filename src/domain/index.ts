@@ -9,3 +9,4 @@ export * from "./registration";
 export * from "./insight";
 export * from "./removal";
 export * from "./podium";
+export * from "./late-entry";

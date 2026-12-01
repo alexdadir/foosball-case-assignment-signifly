@@ -24,7 +24,7 @@ import { CapacityMeter, DeadlineText, SignUpBadge } from "./sign-up-status";
 export function ScreenLobby({ initialSnapshot }: { initialSnapshot: TournamentSnapshot }) {
   const slug = initialSnapshot.tournament.slug;
   const { snapshot, connection, isDeleted } = useTournament(slug, initialSnapshot);
-  const now = useNow(10_000);
+  const now = useNow(10_000, snapshot.tournament.registration?.closesAt);
   const url = useJoinUrl(slug);
   const arrival = useArrival(snapshot.teams);
   useWakeLock();

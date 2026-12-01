@@ -24,6 +24,7 @@ import { LiveDot, type ConnectionStatus } from "@/ui/live-dot";
 import { Monogram } from "@/ui/monogram";
 import { useNow } from "@/ui/relative-time";
 import { Sheet } from "@/ui/sheet";
+import { useToast } from "@/ui/toast";
 import { TournamentDeletedView } from "../tournament/tournament-deleted-view";
 import { Roster } from "./roster";
 import { nativeShare, useCanNativeShare, useCopy, useJoinUrl } from "./share";
@@ -37,7 +38,8 @@ type Panel = { kind: "auto" } | { kind: "another" } | { kind: "edit"; teamId: st
  * this is and when it closes, a one-screen form with a live preview of your
  * team's tile, and who's in, updating live. After signing up it becomes your
  * receipt, with what happens next; once the fixtures are drawn the same
- * address turns into your scoreboard.
+ * address turns into your scoreboard. Mid-tournament ("late entry") it's the
+ * same form, and signing up drops you straight onto the scoreboard.
  */
 export function SignUpApp({
   initialSnapshot,
@@ -54,7 +56,8 @@ export function SignUpApp({
   const player = usePlayer(slug, snapshot.teams, initialPlayer);
   const [signedName, setSignedName] = useSignedName();
   const { register, update, withdraw } = useSignUpMutations(slug);
-  const now = useNow(15_000);
+  const now = useNow(15_000, snapshot.tournament.registration?.closesAt);
+  const toast = useToast();
 
   const [panel, setPanel] = useState<Panel>({ kind: "auto" });
   const [justJoined, setJustJoined] = useState<string | null>(null);
@@ -66,6 +69,7 @@ export function SignUpApp({
   const { tournament, teams } = snapshot;
   const registration = tournament.registration ?? DEFAULT_REGISTRATION;
   const state = signUpState(tournament, teams.length, new Date(now));
+  const late = tournament.status === "active";
   const mine = teams.filter((t) => session.teamIds.includes(t.id));
 
   const editing = panel.kind === "edit" ? mine.find((t) => t.id === panel.teamId) : undefined;
@@ -107,14 +111,16 @@ export function SignUpApp({
   } else if (showForm) {
     main = (
       <PanelSection
-        kicker={panel.kind === "another" ? "Another team" : "Sign up"}
-        title={panel.kind === "another" ? "Sign up another team" : "Register your team"}
+        kicker={panel.kind === "another" ? "Another team" : late ? "Late entry" : "Sign up"}
+        title={panel.kind === "another" ? "Sign up another team" : late ? "Join the tournament" : "Register your team"}
         aside={
-          state.open ? (
+          !state.open ? null : late ? (
+            <>Takes a minute. Your matches go into the queue straight away, and this page becomes your scoreboard.</>
+          ) : (
             <>
               Takes a minute. No account needed: this browser remembers your team, so you can change it later.
             </>
-          ) : null
+          )
         }
       >
         <TeamEntryForm
@@ -141,6 +147,7 @@ export function SignUpApp({
                 setJustJoined(teamId);
                 setPanel({ kind: "auto" });
                 scrollToPanel();
+                if (late) toast.show({ message: "You're in. Your matches are in the queue. Good luck!", duration: 7000 });
               },
             })
           }
@@ -248,6 +255,8 @@ function Hero({ snapshot, state }: { snapshot: TournamentSnapshot; state: SignUp
   const { legs, targetScore, pointsForWin } = tournament.format;
   const spotsLeft = Math.max(0, maxTeams - teams.length);
   const ordered = [...teams].sort((a, b) => a.seed - b.seed);
+  const late = tournament.status === "active";
+  const played = snapshot.matches.filter((m) => m.result).length;
 
   return (
     <section className="container-site pt-6 pb-12 md:pt-14 md:pb-16">
@@ -258,10 +267,17 @@ function Hero({ snapshot, state }: { snapshot: TournamentSnapshot; state: SignUp
             Closes <DeadlineText iso={closesAt} show="countdown" />
           </span>
         ) : null}
+        {late ? (
+          <span className="tabular">
+            Underway · {played} of {snapshot.matches.length} played
+          </span>
+        ) : null}
       </div>
       <h1 className="mt-4 max-w-[18ch] t-h2 text-balance">{tournament.name}</h1>
       <p className="mt-5 max-w-[46ch] t-large text-muted">
-        {state.open
+        {state.open && late
+          ? "It's already underway, and there's still room. Sign up and you play every team: your matches slot into the queue."
+          : state.open
           ? "Grab a teammate, or play solo, and sign up. Everyone plays everyone, and the table sorts itself out."
           : state.reason === "full"
             ? "Every spot is taken. Here's who's playing."
@@ -284,7 +300,7 @@ function Hero({ snapshot, state }: { snapshot: TournamentSnapshot; state: SignUp
             </>
           ) : (
             <>
-              <span className="block t-xl">When it starts</span>
+              <span className="block t-xl">When the scorekeeper says</span>
               <span className="mt-1 block t-small text-muted">No fixed deadline</span>
             </>
           )}
@@ -293,7 +309,11 @@ function Hero({ snapshot, state }: { snapshot: TournamentSnapshot; state: SignUp
           <span className="block t-xl">{legs === 2 ? "Home and away" : "Everyone plays everyone"}</span>
           <span className="mt-1 block t-small text-muted">
             First to {targetScore} · {pointsForWin} points a win
-            {teams.length >= 2 ? ` · ${matchCount(teams.length, legs)} matches so far` : ""}
+            {late
+              ? ` · joining adds ${teams.length * legs} matches`
+              : teams.length >= 2
+                ? ` · ${matchCount(teams.length, legs)} matches so far`
+                : ""}
           </span>
         </Fact>
       </dl>
@@ -422,7 +442,7 @@ function YoureIn({
                 Sign-ups close <DeadlineText iso={closesAt} />
               </>
             ) : state.open ? (
-              "Sign-ups stay open until the scorekeeper starts"
+              "The scorekeeper starts when everyone's in"
             ) : (
               "Sign-ups are closed"
             )

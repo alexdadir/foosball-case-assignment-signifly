@@ -471,3 +471,17 @@ Feedback: entering every team and player by hand is the scorekeeper's least favo
 
 **Seams kept intact:** sign-ups are new REST endpoints in the Zod contract (`/registrations`, `/registration`) and new repository operations (`addTeam`, `updateTeam`, `removeTeam`, `updateRegistration`, `changePhase`), implemented for both Postgres and the in-memory store. One migration adds two nullable columns.
 
+## 12. Iteration 4: joining while it's played (decision log)
+
+Feedback: at work, tournaments start spontaneously. A few colleagues want to play now, while others should still be able to join. Locking the team list at the first score made that impossible, even for the scorekeeper.
+
+| Decision | Why |
+|---|---|
+| **Sign-ups stay open after the start**, until the deadline, the last spot, the scorekeeper closing them, or the final score | One rule for "can I join?" in every phase (`signUpState`); the phase only decides whether fixtures exist yet. This supersedes "going back to sign-ups until the first score" (iteration 3), which is gone: nothing needs redrawing any more. |
+| A late team gets **one fixture against every team, woven into the queue** (`addLateFixtures`) | A round-robin stays a round-robin, and no result is ever touched, so joining needs no confirmation. The match up next stays next, played matches keep their numbers, and the newcomer's games are spread out so nobody plays twice in a row when it can be avoided. |
+| **The scorekeeper can always add a team** before the finish, up to the 8 the grid fits; the spots grow to fit | Closing sign-ups or a full house stops players, never the person running the table. |
+| Creating offers **"Start playing now"** with **"Others can join while you play"** on by default | The spontaneous case in one screen: enter who's here, play, share the link. Unticked, only the scorekeeper adds teams. |
+| Once play has started, **changing or withdrawing an entry is the scorekeeper's job** | A team's own browser can still rename it; removal goes through the existing "Remove team" flow, which previews and voids its results. |
+
+**Seams kept intact:** no new endpoint or migration. `addTeam` optionally carries the newcomer's fixtures and the new play order (and the grown spots); `POST /api/tournaments` takes an optional `startNow`.
+

@@ -8,29 +8,43 @@ export const MIN_TEAMS = 2;
 /** What a tournament that opens sign-ups starts with, unless the scorekeeper says otherwise. */
 export const DEFAULT_REGISTRATION: Registration = { closesAt: null, maxTeams: MAX_TEAMS };
 
-export type SignUpClosedReason = "started" | "deadline" | "full";
+/**
+ * - `finished`: results are locked, nobody joins any more.
+ * - `closed`: the scorekeeper entered the teams and never opened sign-ups.
+ * - `deadline`: the closing time passed (or the scorekeeper closed sign-ups).
+ * - `full`: every spot is taken.
+ */
+export type SignUpClosedReason = "finished" | "closed" | "deadline" | "full";
 
 export type SignUpState =
   | { open: true; spotsLeft: number; closesAt: string | null }
   | { open: false; reason: SignUpClosedReason };
 
 /**
- * Whether a new team can sign up on its own right now. Evaluated on every
- * request instead of by a timer, so a deadline needs no background job.
- * The scorekeeper can still add a late team after the deadline (never past
- * the cap); see the service.
+ * Whether a new team can sign up on its own right now: before the start and
+ * while the tournament is being played, until the deadline, the last spot or
+ * the final score. A team that joins mid-tournament gets its fixtures woven
+ * into the queue (`addLateFixtures`). Evaluated on every request instead of
+ * by a timer, so a deadline needs no background job. The scorekeeper can
+ * still add a team when sign-ups are closed; see the service.
  */
 export function signUpState(
   tournament: Pick<Tournament, "status" | "registration">,
   teamCount: number,
   now: Date,
 ): SignUpState {
-  if (tournament.status !== "registration") return { open: false, reason: "started" };
-  const { closesAt, maxTeams } = tournament.registration ?? DEFAULT_REGISTRATION;
-  if (isPast(closesAt, now)) return { open: false, reason: "deadline" };
-  const spotsLeft = maxTeams - teamCount;
+  if (tournament.status === "finished") return { open: false, reason: "finished" };
+  const settings = signUpSettings(tournament);
+  if (!settings) return { open: false, reason: "closed" };
+  if (isPast(settings.closesAt, now)) return { open: false, reason: "deadline" };
+  const spotsLeft = settings.maxTeams - teamCount;
   if (spotsLeft <= 0) return { open: false, reason: "full" };
-  return { open: true, spotsLeft, closesAt };
+  return { open: true, spotsLeft, closesAt: settings.closesAt };
+}
+
+/** The sign-up settings in force; `null` while only the scorekeeper adds teams. */
+export function signUpSettings(tournament: Pick<Tournament, "status" | "registration">): Registration | null {
+  return tournament.registration ?? (tournament.status === "registration" ? DEFAULT_REGISTRATION : null);
 }
 
 export function isPast(iso: string | null, now: Date): boolean {
