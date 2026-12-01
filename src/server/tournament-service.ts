@@ -3,7 +3,9 @@ import type {
   ChangeStatusInput,
   ClearResultInput,
   CreateTournamentInput,
+  DeleteTournamentInput,
   RecordResultInput,
+  RemoveTeamInput,
   RenameTeamInput,
   SignUpSettingsInput,
   TeamEntryInput,
@@ -11,11 +13,13 @@ import type {
 import {
   computeStandings,
   DEFAULT_REGISTRATION,
+  formatRemovalAudit,
   generateFixtures,
   isPast,
   MAX_TEAMS,
   MIN_TEAMS,
   nextSeed,
+  previewTeamRemoval,
   progress,
   resolveTeamName,
   resolveTeamNames,
@@ -298,6 +302,61 @@ export function createTournamentService({ repo, publisher, now = () => new Date(
       });
       await broadcast(updated);
       return updated;
+    },
+
+    /**
+     * Permanently remove a team from an active tournament (scorekeeper only).
+     * Deletes all fixtures involving the team so points from games against it
+     * are voided, compacts remaining match numbers, and logs the removal.
+     * Deliberately does not retry on version conflicts so the scorekeeper
+     * never deletes results they haven't reviewed.
+     */
+    async removeTeam(slug: string, teamId: string, input: RemoveTeamInput, ctx: RequestContext) {
+      const snapshot = await getSnapshot(slug);
+      requireActive(snapshot);
+      const team = snapshot.teams.find((t) => t.id === teamId);
+      if (!team) throw new AppError("not_found", "Team not found.");
+      if (snapshot.teams.length <= MIN_TEAMS) {
+        throw new AppError("validation", "A tournament needs at least two teams.");
+      }
+      if (snapshot.tournament.version !== input.expectedVersion) {
+        throw new AppError("conflict", "The tournament was just updated. Review the latest standings and try again.");
+      }
+
+      const impact = previewTeamRemoval(snapshot, teamId)!;
+      const updated = await repo.removeTeam({
+        slug,
+        expectedVersion: input.expectedVersion,
+        teamId,
+        audit: audit(
+          snapshot,
+          {
+            type: "removed",
+            matchId: null,
+            before: null,
+            after: null,
+            reason: formatRemovalAudit(team.name, impact, input.reason),
+            actor: input.actor || SCOREKEEPER,
+          },
+          ctx,
+        ),
+      });
+      await broadcast(updated);
+      return updated;
+    },
+
+    /**
+     * Permanently delete a tournament in any phase (scorekeeper only).
+     * Broadcasts an invalidation so open phones and TV screens discover the
+     * deletion right away instead of staying frozen on stale scores.
+     */
+    async deleteTournament(slug: string, input: DeleteTournamentInput) {
+      const snapshot = await getSnapshot(slug);
+      if (snapshot.tournament.version !== input.expectedVersion) {
+        throw new AppError("conflict", "This tournament was just updated. Review the latest state and try again.");
+      }
+      await repo.delete({ slug, expectedVersion: input.expectedVersion });
+      await publisher.publish({ slug, version: snapshot.tournament.version + 1 });
     },
 
     /**

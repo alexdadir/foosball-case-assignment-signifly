@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { TournamentSnapshot } from "@/domain";
 import type { ConnectionStatus } from "@/ui/live-dot";
-import { tournamentClient } from "../api/tournament-client";
+import { ApiError, tournamentClient } from "../api/tournament-client";
 import { getRealtimeTransport } from "../realtime/transport";
 import { queryKeys } from "./query-keys";
 
@@ -27,10 +27,16 @@ export function useTournament(slug: string, initialData: TournamentSnapshot) {
     initialData,
     initialDataUpdatedAt: Date.now,
     staleTime: 5_000,
-    refetchOnWindowFocus: true,
-    refetchOnReconnect: true,
-    refetchInterval: connection === "live" ? false : FALLBACK_POLL_MS,
+    retry: (count, error) => !(error instanceof ApiError && error.code === "not_found") && count < 2,
+    refetchOnWindowFocus: (q) => !(q.state.error instanceof ApiError && q.state.error.code === "not_found"),
+    refetchOnReconnect: (q) => !(q.state.error instanceof ApiError && q.state.error.code === "not_found"),
+    refetchInterval: (q) => {
+      if (q.state.error instanceof ApiError && q.state.error.code === "not_found") return false;
+      return connection === "live" ? false : FALLBACK_POLL_MS;
+    },
   });
+
+  const isDeleted = query.error instanceof ApiError && query.error.code === "not_found";
 
   useEffect(() => {
     const refresh = () => {
@@ -58,6 +64,7 @@ export function useTournament(slug: string, initialData: TournamentSnapshot) {
     connection,
     updatedAt: query.dataUpdatedAt,
     isFetching: query.isFetching,
+    isDeleted,
   };
 }
 

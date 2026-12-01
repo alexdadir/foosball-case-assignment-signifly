@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useSession, useStatusMutation } from "@/client/hooks/use-admin";
+import { useDeleteTournament, useSession, useStatusMutation } from "@/client/hooks/use-admin";
 import { useSignUpMutations } from "@/client/hooks/use-registration";
 import { useTournament } from "@/client/hooks/use-tournament";
 import type { SessionInfo } from "@/contracts";
@@ -21,7 +21,9 @@ import { Button, ButtonLink } from "@/ui/button";
 import { ArrowLeft, ArrowRight, ChevronDown, Lock, Pencil, Plus, Screen, Trash } from "@/ui/icons";
 import { useNow } from "@/ui/relative-time";
 import { Sheet } from "@/ui/sheet";
+import { DeleteTournamentSheet } from "../admin/delete-tournament-sheet";
 import { UnlockForm } from "../admin/unlock-form";
+import { TournamentDeletedView } from "../tournament/tournament-deleted-view";
 import { TournamentSwitcher } from "../tournaments/tournament-switcher";
 import { DeadlinePicker } from "./deadline-picker";
 import { InvitePanel } from "./invite-panel";
@@ -36,6 +38,7 @@ type SheetState =
   | { kind: "edit"; team: Team }
   | { kind: "remove"; team: Team }
   | { kind: "start" }
+  | { kind: "delete" }
   | null;
 
 /**
@@ -53,13 +56,16 @@ export function RegistrationConsole({
   showDemoHint: boolean;
 }) {
   const slug = initialSnapshot.tournament.slug;
-  const { snapshot } = useTournament(slug, initialSnapshot);
+  const { snapshot, isDeleted } = useTournament(slug, initialSnapshot);
   const session = useSession(slug, initialSession);
   const { register, update, withdraw, settings } = useSignUpMutations(slug);
   const status = useStatusMutation(slug);
+  const removeTournament = useDeleteTournament(slug);
   const now = useNow(15_000);
   const [sheet, setSheet] = useState<SheetState>(null);
   const [switcherOpen, setSwitcherOpen] = useState(false);
+
+  if (isDeleted && !removeTournament.isSuccess) return <TournamentDeletedView />;
 
   const { tournament, teams } = snapshot;
   if (!session.isAdmin) {
@@ -195,6 +201,22 @@ export function RegistrationConsole({
               pending={settings.isPending}
               onSave={(next) => settings.mutate(next)}
             />
+            <section className="hairline pt-6" aria-labelledby="delete-tournament-title">
+              <h2 id="delete-tournament-title" className="kicker mb-3">
+                Delete tournament
+              </h2>
+              <p className="t-small text-muted">
+                No longer needed? Permanently delete this tournament and all sign-ups.
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-4 text-red"
+                onClick={() => setSheet({ kind: "delete" })}
+              >
+                <Trash /> Delete tournament
+              </Button>
+            </section>
           </aside>
         </div>
       </div>
@@ -272,6 +294,13 @@ export function RegistrationConsole({
         onConfirm={() =>
           status.mutate({ status: "active", expectedVersion: tournament.version }, { onSettled: close })
         }
+      />
+      <DeleteTournamentSheet
+        open={sheet?.kind === "delete"}
+        snapshot={snapshot}
+        pending={removeTournament.isPending}
+        onClose={close}
+        onConfirm={(payload) => removeTournament.mutate(payload)}
       />
       <TournamentSwitcher open={switcherOpen} currentSlug={slug} onClose={() => setSwitcherOpen(false)} />
     </>

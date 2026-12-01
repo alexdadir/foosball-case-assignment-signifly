@@ -5,7 +5,7 @@ import type { TournamentView } from "@/client/hooks/use-tournament-view";
 import type { AuditEvent, Match } from "@/domain";
 import { Button, ButtonLink } from "@/ui/button";
 import { cn } from "@/ui/cn";
-import { Screen, Share } from "@/ui/icons";
+import { Screen, Share, Trash } from "@/ui/icons";
 import { RelativeTime } from "@/ui/relative-time";
 import { describeEvent, signature } from "../history/describe-event";
 
@@ -28,6 +28,7 @@ export function ScorekeeperPanel({
   onFinish,
   onEnterScore,
   onOpenSignUps,
+  onDelete,
 }: {
   view: TournamentView;
   canEdit: boolean;
@@ -38,6 +39,8 @@ export function ScorekeeperPanel({
   onEnterScore: (match: Match) => void;
   /** Back to sign-ups — only offered before the first score. */
   onOpenSignUps: () => void;
+  /** Open the delete-tournament confirmation sheet. */
+  onDelete: () => void;
 }) {
   const { data, isPending } = useHistory(view.tournament.slug);
   const history = data ?? [];
@@ -159,6 +162,15 @@ export function ScorekeeperPanel({
           ) : null}
         </div>
       ) : null}
+
+      <div className="hairline hairline-soft flex flex-wrap items-center justify-between gap-3 pt-4">
+        <p className="t-small text-muted">
+          Need to cancel or clean up? Permanently delete this tournament and its matches.
+        </p>
+        <Button size="sm" variant="ghost" className="shrink-0 text-muted hover:text-red" onClick={onDelete}>
+          <Trash /> Delete tournament
+        </Button>
+      </div>
     </section>
   );
 }

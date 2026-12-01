@@ -99,6 +99,7 @@ export type AuditEventType =
   | "renamed"
   | "finished"
   | "reopened"
+  | "removed"
   // Sign-ups: a team joined, changed its entry or left; fixtures drawn; back to sign-ups.
   | "registered"
   | "updated"
@@ -107,7 +108,13 @@ export type AuditEventType =
   | "opened";
 
 /** Events about one team, where `reason` holds the team's name as it read at the time. */
-export const TEAM_EVENTS: ReadonlySet<AuditEventType> = new Set(["renamed", "registered", "updated", "withdrawn"]);
+export const TEAM_EVENTS: ReadonlySet<AuditEventType> = new Set([
+  "renamed",
+  "removed",
+  "registered",
+  "updated",
+  "withdrawn",
+]);
 
 export type AuditEvent = {
   id: string;

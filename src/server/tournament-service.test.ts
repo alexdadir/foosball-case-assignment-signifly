@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ClearResultSchema, CreateTournamentSchema, RecordResultSchema, type TournamentChangedEvent } from "@/contracts";
+import { computeStandings } from "@/domain";
 import { AppError } from "./errors";
 import { MemoryTournamentRepository } from "./repositories/memory-repository";
 import { createTournamentService } from "./tournament-service";
@@ -296,5 +297,131 @@ describe("score change contract", () => {
     });
     expect(dupSameTeam.success).toBe(false);
     expect(dupSameTeam.error?.issues[0]?.message).toBe("Player names on a team must be different");
+  });
+});
+
+describe("removing a team from an active tournament", () => {
+  it("deletes the team and its fixtures, removes points won against it, compacts match order, and logs an audit event", async () => {
+    const { service, snapshot, events, slug } = await setup();
+    const [teamA, teamB, teamC] = snapshot.teams;
+
+    // Record Team A beating Team C (10-4) and Team B beating Team C (10-7).
+    const aVsC = snapshot.matches.find(
+      (m) =>
+        (m.homeTeamId === teamA.id && m.awayTeamId === teamC.id) ||
+        (m.homeTeamId === teamC.id && m.awayTeamId === teamA.id),
+    )!;
+    const bVsC = snapshot.matches.find(
+      (m) =>
+        (m.homeTeamId === teamB.id && m.awayTeamId === teamC.id) ||
+        (m.homeTeamId === teamC.id && m.awayTeamId === teamB.id),
+    )!;
+
+    let current = await service.recordResult(
+      slug,
+      aVsC.id,
+      {
+        homeScore: aVsC.homeTeamId === teamA.id ? 10 : 4,
+        awayScore: aVsC.homeTeamId === teamA.id ? 4 : 10,
+        expectedVersion: aVsC.version,
+        actor: "Ann",
+      },
+      ctx,
+    );
+    current = await service.recordResult(
+      slug,
+      bVsC.id,
+      {
+        homeScore: bVsC.homeTeamId === teamB.id ? 10 : 7,
+        awayScore: bVsC.homeTeamId === teamB.id ? 7 : 10,
+        expectedVersion: bVsC.version,
+        actor: "Cy",
+      },
+      ctx,
+    );
+
+    const beforeStandings = computeStandings(current.teams, current.matches, current.tournament.format);
+    expect(beforeStandings.find((r) => r.team.id === teamA.id)?.points).toBe(3);
+    expect(beforeStandings.find((r) => r.team.id === teamB.id)?.points).toBe(3);
+
+    const after = await service.removeTeam(
+      slug,
+      teamC.id,
+      { expectedVersion: current.tournament.version, reason: "Dropped out" },
+      ctx,
+    );
+
+    expect(after.teams.map((t) => t.id)).toEqual([teamA.id, teamB.id]);
+    expect(after.matches).toHaveLength(1);
+    expect(after.matches[0].order).toBe(1);
+    expect(after.matches[0].result).toBeNull();
+
+    const afterStandings = computeStandings(after.teams, after.matches, after.tournament.format);
+    expect(afterStandings.every((r) => r.points === 0 && r.played === 0)).toBe(true);
+
+    expect(events.at(-1)).toEqual({ slug, version: after.tournament.version });
+    const [latest] = await service.history(slug);
+    expect(latest).toMatchObject({
+      type: "removed",
+      actor: "Scorekeeper",
+      reason: "Team C · 2 results voided (6 pts removed) · “Dropped out”",
+    });
+  });
+
+  it("refuses removal when only 2 teams remain, when stale, or when finished", async () => {
+    const { service, snapshot, slug } = await setup();
+    const [teamA, , teamC] = snapshot.teams;
+
+    // Stale version conflict
+    const match = snapshot.matches[0];
+    const updated = await service.recordResult(
+      slug,
+      match.id,
+      { homeScore: 10, awayScore: 2, expectedVersion: match.version, actor: "Ann" },
+      ctx,
+    );
+    await expectCode(service.removeTeam(slug, teamC.id, { expectedVersion: 1 }, ctx), "conflict");
+
+    // Removing down to 2 succeeds, then removing a 2nd time fails validation
+    const twoLeft = await service.removeTeam(slug, teamC.id, { expectedVersion: updated.tournament.version }, ctx);
+    expect(twoLeft.teams).toHaveLength(2);
+    await expectCode(
+      service.removeTeam(slug, teamA.id, { expectedVersion: twoLeft.tournament.version }, ctx),
+      "validation",
+    );
+
+    // Locked when finished
+    const finished = await service.changeStatus(
+      slug,
+      { status: "finished", expectedVersion: twoLeft.tournament.version },
+      ctx,
+    );
+    await expectCode(
+      service.removeTeam(slug, teamA.id, { expectedVersion: finished.tournament.version }, ctx),
+      "locked",
+    );
+  });
+});
+
+describe("deleting a tournament", () => {
+  it("deletes a tournament in active, finished, or registration phase and broadcasts invalidation", async () => {
+    const { service, snapshot, events, slug } = await setup();
+    await expectCode(service.deleteTournament(slug, { expectedVersion: 99 }), "conflict");
+
+    await service.deleteTournament(slug, { expectedVersion: snapshot.tournament.version });
+    expect(events.at(-1)).toEqual({ slug, version: snapshot.tournament.version + 1 });
+    await expectCode(service.getSnapshot(slug), "not_found");
+    expect(await service.listSummaries()).toEqual([]);
+
+    // Also works during registration phase
+    const reg = await service.createTournament({
+      name: "Open Sign-ups",
+      pin: "1234",
+      format: { targetScore: 10, legs: 1 },
+      teams: [],
+      registration: { closesAt: null, maxTeams: 4 },
+    });
+    await service.deleteTournament(reg.tournament.slug, { expectedVersion: reg.tournament.version });
+    await expectCode(service.getSnapshot(reg.tournament.slug), "not_found");
   });
 });

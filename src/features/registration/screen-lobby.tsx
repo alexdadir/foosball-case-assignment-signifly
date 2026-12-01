@@ -11,6 +11,7 @@ import { Monogram } from "@/ui/monogram";
 import { NumberRoll } from "@/ui/number-roll";
 import { useNow } from "@/ui/relative-time";
 import { useIdleCursor, useWakeLock } from "../screen/screen-hooks";
+import { TournamentDeletedView } from "../tournament/tournament-deleted-view";
 import { Roster } from "./roster";
 import { useJoinUrl } from "./share";
 import { CapacityMeter, DeadlineText, SignUpBadge } from "./sign-up-status";
@@ -22,12 +23,14 @@ import { CapacityMeter, DeadlineText, SignUpBadge } from "./sign-up-status";
  */
 export function ScreenLobby({ initialSnapshot }: { initialSnapshot: TournamentSnapshot }) {
   const slug = initialSnapshot.tournament.slug;
-  const { snapshot, connection } = useTournament(slug, initialSnapshot);
+  const { snapshot, connection, isDeleted } = useTournament(slug, initialSnapshot);
   const now = useNow(10_000);
   const url = useJoinUrl(slug);
   const arrival = useArrival(snapshot.teams);
   useWakeLock();
   const idle = useIdleCursor();
+
+  if (isDeleted) return <TournamentDeletedView variant="screen" />;
 
   const { tournament, teams } = snapshot;
   const registration = tournament.registration ?? DEFAULT_REGISTRATION;

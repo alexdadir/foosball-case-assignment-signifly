@@ -7,4 +7,5 @@ export * from "./schedule";
 export * from "./teams";
 export * from "./registration";
 export * from "./insight";
+export * from "./removal";
 export * from "./podium";

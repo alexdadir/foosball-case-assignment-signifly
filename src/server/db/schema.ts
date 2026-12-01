@@ -77,6 +77,7 @@ export const auditEvents = pgTable(
         "renamed",
         "finished",
         "reopened",
+        "removed",
         "registered",
         "updated",
         "withdrawn",

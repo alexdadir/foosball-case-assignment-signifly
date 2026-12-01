@@ -1,19 +1,22 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useSession, useStatusMutation } from "@/client/hooks/use-admin";
+import { useDeleteTournament, useRemoveTeam, useSession, useStatusMutation } from "@/client/hooks/use-admin";
 import { usePlayer, type PlayerChoice } from "@/client/hooks/use-player";
 import { useResultMutations } from "@/client/hooks/use-results";
 import { useRenameTeam } from "@/client/hooks/use-team-name";
 import { useTournament } from "@/client/hooks/use-tournament";
 import { useTournamentView, type TournamentView } from "@/client/hooks/use-tournament-view";
 import type { SessionInfo } from "@/contracts";
-import { opponentOf, teamQueue, type Match, type Team, type TournamentSnapshot } from "@/domain";
+import { MIN_TEAMS, opponentOf, teamQueue, type Match, type Team, type TournamentSnapshot } from "@/domain";
 import { Button, ButtonLink } from "@/ui/button";
 import { cn } from "@/ui/cn";
 import { ArrowLeft, ChevronDown, Lock, Pencil, Screen, Share } from "@/ui/icons";
 import { LiveDot, type ConnectionStatus } from "@/ui/live-dot";
 import { Tabs } from "@/ui/tabs";
+import { useToast } from "@/ui/toast";
+import { DeleteTournamentSheet } from "../admin/delete-tournament-sheet";
+import { RemoveTeamSheet } from "../admin/remove-team-sheet";
 import { ScorekeeperPanel } from "../admin/scorekeeper-panel";
 import { ReopenSignUpsSheet } from "../registration/start-sheet";
 import { StatusSheet } from "../admin/status-sheet";
@@ -35,6 +38,7 @@ import { TournamentSwitcher } from "../tournaments/tournament-switcher";
 import { FinaleStage } from "../finale/finale-stage";
 import { OnTheTable } from "./on-the-table";
 import { ShareSheet } from "./share-sheet";
+import { TournamentDeletedView } from "./tournament-deleted-view";
 
 const NO_SESSION: SessionInfo = { isAdmin: false, teamIds: [] };
 
@@ -60,17 +64,21 @@ export function TournamentApp({
   showDemoHint?: boolean;
 }) {
   const slug = initialSnapshot.tournament.slug;
-  const { snapshot, connection } = useTournament(slug, initialSnapshot);
+  const { snapshot, connection, isDeleted } = useTournament(slug, initialSnapshot);
   const view = useTournamentView(snapshot);
   const session = useSession(slug, initialSession);
   const player = usePlayer(slug, snapshot.teams, initialPlayer);
   const { record, clear } = useResultMutations(slug);
   const rename = useRenameTeam(slug);
   const status = useStatusMutation(slug);
+  const removeTeam = useRemoveTeam(slug);
+  const deleteTournament = useDeleteTournament(slug);
   const celebration = useCelebration(snapshot.matches);
+  const toast = useToast();
 
   const scorekeeper = mode === "admin";
   const canEdit = scorekeeper && session.isAdmin && !view.isFinished;
+  const canRemoveTeam = view.teams.length > MIN_TEAMS;
 
   const [mobileTab, setMobileTab] = useState<MobileTab>("standings");
   const [desktopTab, setDesktopTab] = useState<DesktopTab>("matches");
@@ -79,6 +87,8 @@ export function TournamentApp({
   const [reportOpen, setReportOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [team, setTeam] = useState<Team | null>(null);
+  const [removingTeam, setRemovingTeam] = useState<Team | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [statusOpen, setStatusOpen] = useState(false);
   const [whoOpen, setWhoOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
@@ -86,6 +96,17 @@ export function TournamentApp({
   const [signUpsOpen, setSignUpsOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const panelVisible = useInView(panelRef);
+
+  // If a player's own team is removed live by the scorekeeper, let them know cleanly.
+  const prevMyTeam = useRef<{ id: string; name: string } | null>(null);
+  useEffect(() => {
+    if (scorekeeper) return;
+    const current = player.me?.team ?? null;
+    if (prevMyTeam.current && !current && !view.teamsById.has(prevMyTeam.current.id)) {
+      toast.show({ message: `${prevMyTeam.current.name} was removed from the tournament.`, duration: 7000 });
+    }
+    prevMyTeam.current = current ? { id: current.id, name: current.name } : null;
+  }, [scorekeeper, player.me?.team, view.teamsById, toast]);
 
   // Scanning the TV QR code (`/t/[slug]?report=1`) jumps straight into picking which match you played.
   useEffect(() => {
@@ -99,6 +120,10 @@ export function TournamentApp({
     });
     return () => cancelAnimationFrame(frame);
   }, [scorekeeper, view.isFinished]);
+
+  if (isDeleted && !deleteTournament.isSuccess) {
+    return <TournamentDeletedView />;
+  }
 
   if (scorekeeper && !session.isAdmin) {
     return <UnlockForm slug={slug} name={view.tournament.name} unlock={session.unlock} showDemoHint={showDemoHint} />;
@@ -145,6 +170,7 @@ export function TournamentApp({
                 onFinish={() => setStatusOpen(true)}
                 onEnterScore={enterScore}
                 onOpenSignUps={() => setSignUpsOpen(true)}
+                onDelete={() => setDeleteOpen(true)}
                 onRevert={(event, match) => {
                   if (!event.before) return;
                   // Signed by the role: only the PIN holder can see this button.
@@ -239,7 +265,12 @@ export function TournamentApp({
             />
           </section>
           <section id="panel-teams" aria-label="Teams" className={panel("teams", "teams")}>
-            <TeamGrid view={view} onSelect={setTeam} />
+            <TeamGrid
+              view={view}
+              onSelect={setTeam}
+              onRemove={canEdit ? setRemovingTeam : undefined}
+              canRemove={canRemoveTeam}
+            />
           </section>
           <section id="panel-activity" aria-label="History" className={cn("max-w-3xl", panel("activity", "activity"))}>
             <ActivityLog
@@ -260,7 +291,7 @@ export function TournamentApp({
       ) : null}
 
       <MatchDetailSheet
-        match={detailMatch}
+        match={detailMatch ? (view.matches.find((m) => m.id === detailMatch.id) ?? null) : null}
         view={view}
         slug={slug}
         onClose={() => setDetailMatch(null)}
@@ -274,7 +305,7 @@ export function TournamentApp({
         onSelectMatch={enterScore}
       />
       <ScoreEntrySheet
-        match={entryMatch ? (view.matches.find((m) => m.id === entryMatch.id) ?? entryMatch) : null}
+        match={entryMatch ? (view.matches.find((m) => m.id === entryMatch.id) ?? null) : null}
         view={view}
         me={scorekeeper ? null : player.me}
         onClose={() => setEntryMatch(null)}
@@ -292,12 +323,14 @@ export function TournamentApp({
         onRemove={(submission) => clear.mutate(submission)}
       />
       <TeamSheet
-        team={team ? (view.teamsById.get(team.id) ?? team) : null}
+        team={team ? (view.teamsById.get(team.id) ?? null) : null}
         view={view}
         isMyTeam={Boolean(team && myTeamId && team.id === myTeamId)}
         onClose={() => setTeam(null)}
         onSelectMatch={openMatch}
         onRename={() => setRenameOpen(true)}
+        onRemove={canEdit ? setRemovingTeam : undefined}
+        canRemove={canRemoveTeam}
       />
       <WhoAreYouSheet
         open={whoOpen}
@@ -357,6 +390,28 @@ export function TournamentApp({
               { onSettled: () => setStatusOpen(false) },
             )
           }
+        />
+      ) : null}
+      {scorekeeper ? (
+        <RemoveTeamSheet
+          team={removingTeam ? (view.teamsById.get(removingTeam.id) ?? null) : null}
+          view={view}
+          pending={removeTeam.isPending}
+          onClose={() => setRemovingTeam(null)}
+          onConfirm={(payload) =>
+            removeTeam.mutate(payload, {
+              onSuccess: () => setRemovingTeam(null),
+            })
+          }
+        />
+      ) : null}
+      {scorekeeper ? (
+        <DeleteTournamentSheet
+          open={deleteOpen}
+          snapshot={snapshot}
+          pending={deleteTournament.isPending}
+          onClose={() => setDeleteOpen(false)}
+          onConfirm={(payload) => deleteTournament.mutate(payload)}
         />
       ) : null}
     </>

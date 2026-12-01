@@ -53,7 +53,9 @@ export type StatusChange = {
  */
 export type TeamAddition = { slug: string; expectedVersion: number; team: Team; audit: AuditEvent };
 export type TeamUpdate = { slug: string; expectedVersion: number; team: Team; audit: AuditEvent };
+/** Removes a team, deletes its fixtures, and compacts remaining match `order` numbers (`1..N`). */
 export type TeamRemoval = { slug: string; expectedVersion: number; teamId: string; audit: AuditEvent };
+export type TournamentDeletion = { slug: string; expectedVersion: number };
 export type RegistrationUpdate = { slug: string; expectedVersion: number; registration: Registration };
 
 /** Into play (fixtures drawn) or back to sign-ups (fixtures cleared). */
@@ -92,6 +94,8 @@ export interface TournamentRepository {
   updateTeam(change: TeamUpdate): Promise<TournamentSnapshot>;
   /** Throws `AppError("conflict")` when `expectedVersion` is stale. */
   removeTeam(change: TeamRemoval): Promise<TournamentSnapshot>;
+  /** Permanently deletes a tournament (and cascades its teams, matches & history). Throws `conflict` if stale. */
+  delete(change: TournamentDeletion): Promise<void>;
   /** Throws `AppError("conflict")` when `expectedVersion` is stale. */
   updateRegistration(change: RegistrationUpdate): Promise<TournamentSnapshot>;
   /** Throws `AppError("conflict")` when `expectedVersion` is stale. */

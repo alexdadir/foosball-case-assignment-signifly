@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
 import type { SessionInfo } from "@/contracts";
 import type { TournamentSnapshot, TournamentStatus } from "@/domain";
 import { useToast } from "@/ui/toast";
@@ -60,6 +61,72 @@ function statusMessage(from: TournamentStatus | undefined, to: TournamentStatus)
   if (to === "finished") return "Tournament finished — results locked";
   if (to === "registration") return "Sign-ups are open again";
   return from === "registration" ? "Sign-ups closed — the fixtures are drawn" : "Tournament reopened";
+}
+
+export function useRemoveTeam(slug: string) {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const [actor] = useSignedName();
+  return useMutation({
+    mutationFn: ({
+      teamId,
+      expectedVersion,
+      reason,
+    }: {
+      teamId: string;
+      teamName: string;
+      playedMatchesRemoved: number;
+      expectedVersion: number;
+      reason?: string;
+    }) =>
+      tournamentClient.removeTeam(slug, teamId, {
+        expectedVersion,
+        reason: reason || undefined,
+        actor: actor || undefined,
+      }),
+    onSuccess: (updated, { teamName, playedMatchesRemoved }) => {
+      queryClient.setQueryData(queryKeys.detail(slug), updated);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.history(slug) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.list });
+      toast.show({
+        message:
+          playedMatchesRemoved > 0
+            ? `${teamName} removed · ${playedMatchesRemoved} ${playedMatchesRemoved === 1 ? "result" : "results"} voided`
+            : `${teamName} removed from the tournament`,
+      });
+    },
+    onError: (error) => {
+      toast.show({ tone: "error", message: error instanceof Error ? error.message : "Could not remove the team." });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.detail(slug), exact: true });
+    },
+  });
+}
+
+export function useDeleteTournament(slug: string) {
+  const queryClient = useQueryClient();
+  const router = useRouter();
+  const toast = useToast();
+  return useMutation({
+    mutationFn: ({ expectedVersion }: { expectedVersion: number; tournamentName: string }) =>
+      tournamentClient.deleteTournament(slug, { expectedVersion }),
+    onMutate: async () => {
+      await queryClient.cancelQueries({ queryKey: queryKeys.detail(slug), exact: true });
+    },
+    onSuccess: (_result, { tournamentName }) => {
+      void queryClient.cancelQueries({ queryKey: queryKeys.detail(slug), exact: true });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.list });
+      toast.show({ message: `${tournamentName} deleted` });
+      router.replace("/tournaments");
+      router.refresh();
+    },
+    onError: (error) => {
+      toast.show({
+        tone: "error",
+        message: error instanceof Error ? error.message : "Could not delete the tournament.",
+      });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.detail(slug), exact: true });
+    },
+  });
 }
 
 export function useHistory(slug: string, enabled = true) {

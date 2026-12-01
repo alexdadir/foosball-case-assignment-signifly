@@ -4,9 +4,11 @@ import type {
   ChangeStatusInput,
   ClearResultInput,
   CreateTournamentInput,
+  DeleteTournamentInput,
   RecordResultInput,
   RegisteredTeam,
   RegisterTeamInput,
+  RemoveTeamInput,
   RenameTeamInput,
   SessionInfo,
   SignUpSettingsInput,
@@ -24,10 +26,12 @@ export interface TournamentClient {
   get(slug: string): Promise<TournamentSnapshot>;
   history(slug: string): Promise<AuditEvent[]>;
   create(input: CreateTournamentInput): Promise<{ slug: string }>;
+  deleteTournament(slug: string, input: DeleteTournamentInput): Promise<{ deleted: true }>;
   recordResult(slug: string, matchId: string, input: RecordResultInput): Promise<TournamentSnapshot>;
   clearResult(slug: string, matchId: string, input: ClearResultInput): Promise<TournamentSnapshot>;
   changeStatus(slug: string, input: ChangeStatusInput): Promise<TournamentSnapshot>;
   renameTeam(slug: string, teamId: string, input: RenameTeamInput): Promise<TournamentSnapshot>;
+  removeTeam(slug: string, teamId: string, input: RemoveTeamInput): Promise<TournamentSnapshot>;
   registerTeam(slug: string, input: RegisterTeamInput): Promise<RegisteredTeam>;
   updateTeamEntry(slug: string, teamId: string, input: UpdateTeamEntryInput): Promise<TournamentSnapshot>;
   withdrawTeam(slug: string, teamId: string, input: WithdrawTeamInput): Promise<TournamentSnapshot>;
@@ -64,6 +68,9 @@ export class HttpTournamentClient implements TournamentClient {
   create(input: CreateTournamentInput) {
     return this.request<{ slug: string }>("POST", "/tournaments", input);
   }
+  deleteTournament(slug: string, input: DeleteTournamentInput) {
+    return this.request<{ deleted: true }>("DELETE", `/tournaments/${slug}`, input);
+  }
   recordResult(slug: string, matchId: string, input: RecordResultInput) {
     return this.request<TournamentSnapshot>("PUT", `/tournaments/${slug}/matches/${matchId}/result`, input);
   }
@@ -75,6 +82,9 @@ export class HttpTournamentClient implements TournamentClient {
   }
   renameTeam(slug: string, teamId: string, input: RenameTeamInput) {
     return this.request<TournamentSnapshot>("PUT", `/tournaments/${slug}/teams/${teamId}`, input);
+  }
+  removeTeam(slug: string, teamId: string, input: RemoveTeamInput) {
+    return this.request<TournamentSnapshot>("DELETE", `/tournaments/${slug}/teams/${teamId}`, input);
   }
   registerTeam(slug: string, input: RegisterTeamInput) {
     return this.request<RegisteredTeam>("POST", `/tournaments/${slug}/registrations`, input);

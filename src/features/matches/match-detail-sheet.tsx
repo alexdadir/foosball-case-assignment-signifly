@@ -25,14 +25,14 @@ export function MatchDetailSheet({
   onEdit: (match: Match) => void;
 }) {
   // Always show the freshest version of the match (it may change while open).
-  const current = match ? (view.matches.find((m) => m.id === match.id) ?? match) : null;
+  const current = match ? (view.matches.find((m) => m.id === match.id) ?? null) : null;
   const home = current ? view.teamsById.get(current.homeTeamId) : undefined;
   const away = current ? view.teamsById.get(current.awayTeamId) : undefined;
   const winner = current ? winnerId(current) : null;
 
   return (
     <Sheet
-      open={Boolean(current)}
+      open={Boolean(current && home && away)}
       onOpenChange={(open) => !open && onClose()}
       kicker={current ? `Match #${current.order}${view.tournament.format.legs === 2 ? ` · Leg ${current.leg}` : ""}` : ""}
       title={home && away ? `${home.name} vs ${away.name}` : ""}

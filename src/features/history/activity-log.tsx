@@ -51,13 +51,17 @@ export function ActivityLog({
 function EventRow({ event, snapshot, index }: { event: AuditEvent; snapshot: TournamentSnapshot; index: number }) {
   const { title, detail } = describeEvent(event, snapshot);
   const isEdit = event.type === "corrected" || event.type === "cleared";
+  const isRemoval = event.type === "removed";
   // A team event's "reason" is the team's name, already in the title.
   const reason = event.reason && !TEAM_EVENTS.has(event.type) ? `“${event.reason}”` : null;
   return (
     <li className="hairline hairline-soft grid grid-cols-[0.75rem_minmax(0,1fr)] gap-3 py-4" style={{ ["--i" as string]: Math.min(index, 8) }}>
       <span
         aria-hidden="true"
-        className={cn("mt-[0.45rem] size-2 rounded-full", isEdit ? "bg-dot-yellow" : "bg-fg/25")}
+        className={cn(
+          "mt-[0.45rem] size-2 rounded-full",
+          isRemoval ? "bg-red" : isEdit ? "bg-dot-yellow" : "bg-fg/25",
+        )}
       />
       <div className="min-w-0">
         <p className="t-regular md:t-medium">{title}</p>

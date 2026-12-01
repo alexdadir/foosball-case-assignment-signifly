@@ -4,33 +4,68 @@ import type { TournamentView } from "@/client/hooks/use-tournament-view";
 import { hasDefaultName, involves, membersLabel, opponentOf, perspective, type Match, type Team } from "@/domain";
 import { Button } from "@/ui/button";
 import { cn } from "@/ui/cn";
+import { Trash } from "@/ui/icons";
 import { Monogram } from "@/ui/monogram";
 import { Sheet } from "@/ui/sheet";
 import { describeTiebreak } from "../leaderboard/leaderboard";
 
-export function TeamGrid({ view, onSelect }: { view: TournamentView; onSelect: (team: Team) => void }) {
+export function TeamGrid({
+  view,
+  onSelect,
+  onRemove,
+  canRemove = true,
+}: {
+  view: TournamentView;
+  onSelect: (team: Team) => void;
+  /** Scorekeeper mode on an active tournament: shows a direct remove action per team. */
+  onRemove?: (team: Team) => void;
+  /** False when only 2 teams remain (minimum required for a tournament). */
+  canRemove?: boolean;
+}) {
   return (
-    <ul className="grid grid-cols-1 gap-x-6 sm:grid-cols-2">
-      {view.standings.map((row, i) => (
-        <li key={row.team.id} className="hairline hairline-soft" style={{ ["--i" as string]: i }}>
-          <button
-            type="button"
-            onClick={() => onSelect(row.team)}
-            className="group flex w-full items-center gap-4 py-5 text-left"
+    <div>
+      <ul className="grid grid-cols-1 gap-x-6 sm:grid-cols-2">
+        {view.standings.map((row, i) => (
+          <li
+            key={row.team.id}
+            className="hairline hairline-soft flex items-center gap-2"
+            style={{ ["--i" as string]: i }}
           >
-            <Monogram team={row.team} size="lg" />
-            <span className="min-w-0 flex-1">
-              <span className="hover-line block w-fit max-w-full truncate t-large">{row.team.name}</span>
-              <span className="block truncate t-regular text-muted">{membersLabel(row.team)}</span>
-            </span>
-            <span className="shrink-0 text-right t-small text-muted tabular">
-              {row.won}W · {row.lost}L
-              <span className="block text-fg">{row.points} pts</span>
-            </span>
-          </button>
-        </li>
-      ))}
-    </ul>
+            <button
+              type="button"
+              onClick={() => onSelect(row.team)}
+              className="group flex min-w-0 flex-1 items-center gap-4 py-5 text-left"
+            >
+              <Monogram team={row.team} size="lg" />
+              <span className="min-w-0 flex-1">
+                <span className="hover-line block w-fit max-w-full truncate t-large">{row.team.name}</span>
+                <span className="block truncate t-regular text-muted">{membersLabel(row.team)}</span>
+              </span>
+              <span className="shrink-0 text-right t-small text-muted tabular">
+                {row.won}W · {row.lost}L
+                <span className="block text-fg">{row.points} pts</span>
+              </span>
+            </button>
+            {onRemove ? (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="shrink-0 text-muted hover:text-red"
+                disabled={!canRemove}
+                aria-label={`Remove ${row.team.name}`}
+                title={canRemove ? `Remove ${row.team.name}` : "A tournament needs at least 2 teams"}
+                onClick={() => onRemove(row.team)}
+              >
+                <Trash />
+              </Button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      {onRemove && !canRemove ? (
+        <p className="mt-4 t-small text-muted">At least 2 teams are needed to keep playing.</p>
+      ) : null}
+    </div>
   );
 }
 
@@ -41,6 +76,8 @@ export function TeamSheet({
   onClose,
   onSelectMatch,
   onRename,
+  onRemove,
+  canRemove = true,
 }: {
   team: Team | null;
   view: TournamentView;
@@ -48,6 +85,9 @@ export function TeamSheet({
   onClose: () => void;
   onSelectMatch?: (match: Match) => void;
   onRename?: () => void;
+  /** Scorekeeper mode on an active tournament: offers permanent removal from this sheet. */
+  onRemove?: (team: Team) => void;
+  canRemove?: boolean;
 }) {
   const row = team ? view.standings.find((r) => r.team.id === team.id) : undefined;
   const fixtures = team ? view.matches.filter((m) => involves(m, team.id)).sort((a, b) => a.order - b.order) : [];
@@ -162,6 +202,37 @@ export function TeamSheet({
               })}
             </ul>
           </section>
+
+          {onRemove ? (
+            <section className="hairline hairline-soft pt-6" aria-label="Scorekeeper actions">
+              <p className="kicker mb-3">Scorekeeper</p>
+              {canRemove ? (
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div className="min-w-0 flex-1">
+                    <p className="t-regular">Remove from tournament</p>
+                    <p className="t-small text-muted">
+                      {row.played > 0
+                        ? "Deletes their matches and voids all points won against them."
+                        : "Deletes their scheduled matches from the tournament."}
+                    </p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="shrink-0 text-red"
+                    onClick={() => {
+                      onClose();
+                      onRemove(team);
+                    }}
+                  >
+                    <Trash /> Remove team
+                  </Button>
+                </div>
+              ) : (
+                <p className="t-small text-muted">Can&apos;t remove — a tournament needs at least 2 teams.</p>
+              )}
+            </section>
+          ) : null}
         </div>
       ) : null}
     </Sheet>

@@ -8,10 +8,12 @@
  *   GET    /api/tournaments                                   → TournamentSummary[]
  *   POST   /api/tournaments                  CreateTournament → { slug }
  *   GET    /api/tournaments/:slug                             → TournamentSnapshot
+ *   DELETE /api/tournaments/:slug         DeleteTournament    → { deleted: true }    (scorekeeper PIN)
  *   GET    /api/tournaments/:slug/history                     → AuditEvent[]
  *   PUT    /api/tournaments/:slug/matches/:id/result  RecordResult → TournamentSnapshot   (anyone, signed)
  *   DELETE /api/tournaments/:slug/matches/:id/result  ClearResult  → TournamentSnapshot   (anyone, signed)
  *   PUT    /api/tournaments/:slug/teams/:id      RenameTeam   → TournamentSnapshot   (anyone, signed)
+ *   DELETE /api/tournaments/:slug/teams/:id      RemoveTeam   → TournamentSnapshot   (scorekeeper PIN)
  *   POST   /api/tournaments/:slug/status     ChangeStatus     → TournamentSnapshot   (scorekeeper PIN)
  *   GET    /api/tournaments/:slug/session                     → SessionInfo
  *   POST   /api/tournaments/:slug/session    Unlock           → SessionInfo
@@ -70,6 +72,28 @@ export const RenameTeamSchema = z.object({
   actor: signedBy,
 });
 export type RenameTeamInput = z.infer<typeof RenameTeamSchema>;
+
+/**
+ * Remove a team from an active tournament (scorekeeper only). Deletes all of
+ * its fixtures and played results so points won against it are voided.
+ */
+export const RemoveTeamSchema = z.object({
+  /** Tournament version the scorekeeper reviewed in the impact preview. */
+  expectedVersion: z.number().int().min(1),
+  /** Optional explanation shown in the public history. */
+  reason: reason.optional(),
+  actor,
+});
+export type RemoveTeamInput = z.infer<typeof RemoveTeamSchema>;
+
+/**
+ * Permanently delete a tournament in any phase (scorekeeper only).
+ */
+export const DeleteTournamentSchema = z.object({
+  /** Tournament version the scorekeeper reviewed before deleting. */
+  expectedVersion: z.number().int().min(1),
+});
+export type DeleteTournamentInput = z.infer<typeof DeleteTournamentSchema>;
 
 export const ClearResultSchema = z.object({
   expectedVersion: z.number().int().min(1),

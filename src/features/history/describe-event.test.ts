@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AuditEvent, TournamentSnapshot } from "@/domain";
-import { signature } from "./describe-event";
+import { describeEvent, signature } from "./describe-event";
 
 const snapshot: TournamentSnapshot = {
   tournament: {
@@ -47,5 +47,40 @@ describe("signature", () => {
 
   it("does not guess a team when a first name is shared across teams", () => {
     expect(signature({ ...baseEvent, actor: "Alex" }, snapshot)).toBe("by Alex · iPhone · Safari");
+  });
+});
+
+describe("describeEvent", () => {
+  it("describes team removals with their voided summary and optional reason", () => {
+    expect(
+      describeEvent(
+        {
+          ...baseEvent,
+          type: "removed",
+          reason: "Spin City · 2 results voided (6 pts removed) · “Dropped out”",
+        },
+        snapshot,
+      ),
+    ).toEqual({
+      title: "Team removed · Spin City",
+      detail: "2 results voided (6 pts removed) · “Dropped out”",
+    });
+  });
+
+  it("labels score events for deleted matches as Removed match", () => {
+    expect(
+      describeEvent(
+        {
+          ...baseEvent,
+          matchId: "deleted-match-id",
+          type: "recorded",
+          after: { homeScore: 10, awayScore: 4, playedAt: "2026-11-27T10:00:00Z" },
+        },
+        snapshot,
+      ),
+    ).toEqual({
+      title: "Score entered · Removed match 10–4",
+      detail: null,
+    });
   });
 });

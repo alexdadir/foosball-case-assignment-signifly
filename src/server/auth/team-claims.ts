@@ -37,3 +37,7 @@ export async function releaseTeam(slug: string, teamId: string) {
   if (teamIds.length === 0) jar.delete(cookieName(slug));
   else jar.set(cookieName(slug), encode(slug, teamIds), { ...signedCookieOptions, maxAge: MAX_AGE_SECONDS });
 }
+
+export async function clearTeamClaims(slug: string) {
+  (await cookies()).delete(cookieName(slug));
+}

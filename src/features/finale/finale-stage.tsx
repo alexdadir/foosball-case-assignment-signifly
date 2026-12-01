@@ -61,7 +61,7 @@ export function FinaleStage({ view, highlightTeamId }: { view: TournamentView; h
           </p>
           {/* The name gets the full width; the celebration sits beside the players and record below it. */}
           <h2 className="t-h2 md:t-h1 break-words">{champions.map((c) => c.team.name).join(" & ")}</h2>
-          <div className="mt-4 flex items-end justify-between gap-6">
+          <div className="mt-4 flex items-end justify-between gap-6 md:justify-start md:gap-10">
             <div className="min-w-0 pb-1">
               <p className="t-large text-white/65">{champions.map((c) => membersLabel(c.team)).join(" · ")}</p>
               <p className="mt-1 t-large tabular">

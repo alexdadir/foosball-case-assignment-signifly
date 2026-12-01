@@ -88,19 +88,18 @@ function ScoreEntryFlow({
   onClose: () => void;
 }) {
   const target = view.tournament.format.targetScore;
-  const home = view.teamsById.get(match.homeTeamId)!;
-  const away = view.teamsById.get(match.awayTeamId)!;
+  const home = view.teamsById.get(match.homeTeamId);
+  const away = view.teamsById.get(match.awayTeamId);
 
   // Snapshot the version & result we started editing from so live updates
   // don't silently defeat optimistic concurrency underneath the user.
   const [baseMatch, setBaseMatch] = useState<Match>(match);
   const current = baseMatch.result;
-  const isChange = Boolean(current);
   const stale = match.version !== baseMatch.version;
 
   const [mode, setMode] = useState<"score" | "remove">("score");
   const [winner, setWinner] = useState<string | null>(
-    current ? (current.homeScore > current.awayScore ? home.id : away.id) : null,
+    current && home && away ? (current.homeScore > current.awayScore ? home.id : away.id) : null,
   );
   const [loserGoals, setLoserGoals] = useState<number | null>(
     current ? Math.min(current.homeScore, current.awayScore) : null,
@@ -109,6 +108,9 @@ function ScoreEntryFlow({
   const [otherReason, setOtherReason] = useState("");
   const [savedName, setSavedName] = useSignedName();
   const [name, setName] = useState(me?.name ?? savedName);
+
+  if (!home || !away) return null;
+  const isChange = Boolean(current);
 
   const winningTeam = winner === home.id ? home : winner === away.id ? away : null;
   const losingTeam = winningTeam ? (winningTeam.id === home.id ? away : home) : null;
@@ -120,6 +122,7 @@ function ScoreEntryFlow({
   const matchPlayers = [...home.members, ...away.members];
 
   function loadLatest() {
+    if (!home || !away) return;
     setBaseMatch(match);
     const live = match.result;
     setWinner(live ? (live.homeScore > live.awayScore ? home.id : away.id) : null);

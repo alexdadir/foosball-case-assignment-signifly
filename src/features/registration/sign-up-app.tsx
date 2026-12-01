@@ -24,6 +24,7 @@ import { LiveDot, type ConnectionStatus } from "@/ui/live-dot";
 import { Monogram } from "@/ui/monogram";
 import { useNow } from "@/ui/relative-time";
 import { Sheet } from "@/ui/sheet";
+import { TournamentDeletedView } from "../tournament/tournament-deleted-view";
 import { Roster } from "./roster";
 import { nativeShare, useCanNativeShare, useCopy, useJoinUrl } from "./share";
 import { CapacityMeter, DeadlineText, SignUpBadge } from "./sign-up-status";
@@ -48,22 +49,24 @@ export function SignUpApp({
   initialPlayer: PlayerChoice;
 }) {
   const slug = initialSnapshot.tournament.slug;
-  const { snapshot, connection } = useTournament(slug, initialSnapshot);
+  const { snapshot, connection, isDeleted } = useTournament(slug, initialSnapshot);
   const session = useSession(slug, initialSession);
   const player = usePlayer(slug, snapshot.teams, initialPlayer);
   const [signedName, setSignedName] = useSignedName();
   const { register, update, withdraw } = useSignUpMutations(slug);
   const now = useNow(15_000);
 
-  const { tournament, teams } = snapshot;
-  const registration = tournament.registration ?? DEFAULT_REGISTRATION;
-  const state = signUpState(tournament, teams.length, new Date(now));
-  const mine = teams.filter((t) => session.teamIds.includes(t.id));
-
   const [panel, setPanel] = useState<Panel>({ kind: "auto" });
   const [justJoined, setJustJoined] = useState<string | null>(null);
   const [withdrawing, setWithdrawing] = useState<Team | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+
+  if (isDeleted) return <TournamentDeletedView />;
+
+  const { tournament, teams } = snapshot;
+  const registration = tournament.registration ?? DEFAULT_REGISTRATION;
+  const state = signUpState(tournament, teams.length, new Date(now));
+  const mine = teams.filter((t) => session.teamIds.includes(t.id));
 
   const editing = panel.kind === "edit" ? mine.find((t) => t.id === panel.teamId) : undefined;
   const showForm = !editing && (mine.length === 0 || panel.kind === "another") && state.open;

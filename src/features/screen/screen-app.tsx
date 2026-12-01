@@ -13,6 +13,7 @@ import { RelativeTime, useNow } from "@/ui/relative-time";
 import { Leaderboard } from "../leaderboard/leaderboard";
 import { ResultsMatrix } from "../matrix/results-matrix";
 import { ChampionBanner } from "../tournament/champion-banner";
+import { TournamentDeletedView } from "../tournament/tournament-deleted-view";
 import { FinaleIntro, FireworksCanvas, PodiumScene, useFinaleScene, useFireworks, type FinaleScene } from "./finale";
 import { useIdleCursor, useWakeLock } from "./screen-hooks";
 
@@ -24,7 +25,10 @@ import { useIdleCursor, useWakeLock } from "./screen-hooks";
  * alternates between the podium and the full final table.
  */
 export function ScreenApp({ initialSnapshot }: { initialSnapshot: TournamentSnapshot }) {
-  const { snapshot, connection, updatedAt } = useTournament(initialSnapshot.tournament.slug, initialSnapshot);
+  const { snapshot, connection, updatedAt, isDeleted } = useTournament(
+    initialSnapshot.tournament.slug,
+    initialSnapshot,
+  );
   const view = useTournamentView(snapshot);
   const announcement = useResultAnnouncement(view);
   useWakeLock();
@@ -32,6 +36,8 @@ export function ScreenApp({ initialSnapshot }: { initialSnapshot: TournamentSnap
 
   const finale = useFinaleScene(view.isFinished);
   const fireworks = useFireworks(finale.scene === "podium", podium(view.standings));
+
+  if (isDeleted) return <TournamentDeletedView variant="screen" />;
   const compact = view.isFinished && view.teams.length >= 6;
   // Scenes cross-fade when they change, but whatever is up when the page loads shows at once (and in the
   // server HTML). Only this wrapper skips its fade: the podium inside still plays its reveal.
@@ -243,10 +249,11 @@ function BottomBar({
 
 /** Full-width banner when a result lands, so nobody at the table misses it. */
 function Announcement({ match, view }: { match: Match; view: TournamentView }) {
-  const home = view.teamsById.get(match.homeTeamId)!;
-  const away = view.teamsById.get(match.awayTeamId)!;
-  const winner = view.teamsById.get(winnerId(match)!)!;
-  if (!match.result) return null;
+  const home = view.teamsById.get(match.homeTeamId);
+  const away = view.teamsById.get(match.awayTeamId);
+  const winId = winnerId(match);
+  const winner = winId ? view.teamsById.get(winId) : undefined;
+  if (!match.result || !home || !away || !winner) return null;
   return (
     <motion.div
       role="status"
@@ -278,10 +285,12 @@ function useResultAnnouncement(view: TournamentView) {
 
   const changed = view.matches.find((m) => m.result && scoreKey(m) !== (seen.get(m.id) ?? ""));
   const anyChange = view.matches.some((m) => scoreKey(m) !== (seen.get(m.id) ?? ""));
-  if (anyChange) {
+  const currentRemoved = current !== null && !view.matches.some((m) => m.id === current.id);
+  if (anyChange || currentRemoved) {
     // Adjusting state during render on purpose (React's "storing info from previous renders" pattern).
     setSeen(new Map(view.matches.map((m) => [m.id, scoreKey(m)])));
     if (changed) setCurrent(changed);
+    else if (currentRemoved) setCurrent(null);
   }
 
   useEffect(() => {

@@ -1,10 +1,10 @@
-import type { AuditEvent, MatchResult, TournamentSnapshot } from "@/domain";
+import { parseRemovalAudit, type AuditEvent, type MatchResult, type TournamentSnapshot } from "@/domain";
 
 export function describeEvent(event: AuditEvent, snapshot: TournamentSnapshot): { title: string; detail: string | null } {
   const match = snapshot.matches.find((m) => m.id === event.matchId);
   const home = snapshot.teams.find((t) => t.id === match?.homeTeamId);
   const away = snapshot.teams.find((t) => t.id === match?.awayTeamId);
-  const fixture = home && away ? `${home.shortName} vs ${away.shortName}` : "Match";
+  const fixture = home && away ? `${home.shortName} vs ${away.shortName}` : event.matchId ? "Removed match" : "Match";
   const score = (r: MatchResult | null) => (r ? `${r.homeScore}–${r.awayScore}` : "—");
 
   switch (event.type) {
@@ -16,6 +16,10 @@ export function describeEvent(event: AuditEvent, snapshot: TournamentSnapshot): 
       return { title: `Result removed · ${fixture}`, detail: `Was ${score(event.before)}` };
     case "renamed":
       return { title: `Team renamed · ${event.reason ?? ""}`, detail: null };
+    case "removed": {
+      const { teamName, detail } = parseRemovalAudit(event.reason);
+      return { title: `Team removed · ${teamName}`, detail };
+    }
     // With a match: the automatic finish when that last fixture's score came in, or its undo.
     case "finished":
       return match

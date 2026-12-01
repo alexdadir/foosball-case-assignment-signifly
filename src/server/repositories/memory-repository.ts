@@ -10,6 +10,7 @@ import type {
   TeamRemoval,
   TeamRename,
   TeamUpdate,
+  TournamentDeletion,
   TournamentRepository,
 } from "./tournament-repository";
 
@@ -111,10 +112,16 @@ export class MemoryTournamentRepository implements TournamentRepository {
     const before = row.snapshot.teams.length;
     row.snapshot.teams = row.snapshot.teams.filter((t) => t.id !== change.teamId);
     if (row.snapshot.teams.length === before) throw new AppError("not_found", "Team not found.");
-    row.snapshot.matches = row.snapshot.matches.filter(
-      (m) => m.homeTeamId !== change.teamId && m.awayTeamId !== change.teamId,
-    );
+    row.snapshot.matches = row.snapshot.matches
+      .filter((m) => m.homeTeamId !== change.teamId && m.awayTeamId !== change.teamId)
+      .sort((a, b) => a.order - b.order)
+      .map((m, i) => ({ ...m, order: i + 1 }));
     return this.commit(row, change.audit);
+  }
+
+  async delete(change: TournamentDeletion) {
+    this.requireVersion(change.slug, change.expectedVersion);
+    this.rows.delete(change.slug);
   }
 
   async updateRegistration(change: RegistrationUpdate) {

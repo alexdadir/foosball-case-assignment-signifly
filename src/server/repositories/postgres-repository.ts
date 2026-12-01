@@ -22,6 +22,7 @@ import type {
   TeamRemoval,
   TeamRename,
   TeamUpdate,
+  TournamentDeletion,
   TournamentRepository,
 } from "./tournament-repository";
 
@@ -198,15 +199,41 @@ export class PostgresTournamentRepository implements TournamentRepository {
   async removeTeam({ slug, expectedVersion, teamId, audit }: TeamRemoval) {
     await this.db.transaction(async (tx) => {
       const tournamentId = await this.claimVersion(tx, slug, expectedVersion);
-      // Matches referencing the team go with it (ON DELETE CASCADE); during sign-ups there are none.
+      // Matches referencing the team go with it (ON DELETE CASCADE).
       const removed = await tx
         .delete(teams)
         .where(and(eq(teams.id, teamId), eq(teams.tournamentId, tournamentId)))
         .returning({ id: teams.id });
       if (removed.length === 0) throw new AppError("not_found", "Team not found.");
+      // Keep remaining match numbers contiguous (#1..#N) in their original play order.
+      await tx.execute(sql`
+        WITH ordered AS (
+          SELECT ${matches.id} AS id, row_number() OVER (ORDER BY ${matches.order} ASC) AS next_order
+          FROM ${matches}
+          WHERE ${matches.tournamentId} = ${tournamentId}
+        )
+        UPDATE ${matches}
+        SET "order" = ordered.next_order
+        FROM ordered
+        WHERE ${matches.id} = ordered.id
+          AND ${matches.order} <> ordered.next_order
+      `);
       await tx.insert(auditEvents).values(toAuditRow(audit));
     });
     return (await this.findBySlug(slug))!;
+  }
+
+  async delete({ slug, expectedVersion }: TournamentDeletion) {
+    await this.db.transaction(async (tx) => {
+      const [deleted] = await tx
+        .delete(tournaments)
+        .where(and(eq(tournaments.slug, slug), eq(tournaments.version, expectedVersion)))
+        .returning({ id: tournaments.id });
+      if (!deleted) {
+        await this.requireId(tx, slug);
+        throw new AppError("conflict", "The tournament was just updated by someone else.");
+      }
+    });
   }
 
   async updateRegistration({ slug, expectedVersion, registration }: RegistrationUpdate) {
