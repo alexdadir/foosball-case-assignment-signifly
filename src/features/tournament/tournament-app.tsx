@@ -32,7 +32,7 @@ import { QuickReportSheet } from "../score-entry/quick-report-sheet";
 import { ScoreEntrySheet } from "../score-entry/score-entry-sheet";
 import { TeamGrid, TeamSheet } from "../teams/team-grid";
 import { TournamentSwitcher } from "../tournaments/tournament-switcher";
-import { ChampionBanner } from "./champion-banner";
+import { FinaleStage } from "../finale/finale-stage";
 import { OnTheTable } from "./on-the-table";
 import { ShareSheet } from "./share-sheet";
 
@@ -132,7 +132,7 @@ export function TournamentApp({
         onLock={() => session.lock.mutate()}
       />
 
-      <ChampionBanner view={view} />
+      <FinaleStage view={view} highlightTeamId={myTeamId} />
 
       <div className="container-site">
         <div className="grid-site items-start gap-y-8">

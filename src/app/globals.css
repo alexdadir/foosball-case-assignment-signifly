@@ -51,8 +51,6 @@
   --animate-soft-pulse: soft-pulse 2.4s ease-in-out infinite;
   --animate-flash: flash 1.6s ease-in-out 2;
   --animate-blur-fade-in: blur-fade-in 0.5s var(--ease-out-expo) both;
-  --animate-float-a: float-a 4s ease-in-out infinite;
-  --animate-float-b: float-b 4s ease-in-out infinite;
 
   @keyframes halo-pulse {
     0%,
@@ -93,42 +91,6 @@
       opacity: 1;
       transform: translateY(0);
       filter: blur(0);
-    }
-  }
-  @keyframes float-a {
-    0%,
-    100% {
-      translate: 0;
-      rotate: none;
-    }
-    25% {
-      translate: -1.43rem -1.191rem;
-    }
-    50% {
-      translate: 0.477rem 0.715rem;
-      rotate: -8deg;
-    }
-    75% {
-      translate: -0.715rem -0.477rem;
-    }
-  }
-  @keyframes float-b {
-    0%,
-    100% {
-      translate: 0;
-      rotate: none;
-    }
-    30% {
-      translate: 1.191rem 0.953rem;
-    }
-    50% {
-      rotate: 10deg;
-    }
-    60% {
-      translate: -0.572rem -0.858rem;
-    }
-    90% {
-      translate: 0.858rem 0.381rem;
     }
   }
 }
@@ -429,6 +391,45 @@
 }
 
 @keyframes line-draw {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/*
+ * The finale podium. Soft rays turn slowly behind the champions, and a sheen
+ * sweeps once across the gold step when it has risen.
+ */
+.podium-rays {
+  border-radius: 9999px;
+  background: repeating-conic-gradient(from 0deg, rgb(255 255 255 / 0.07) 0deg 6deg, transparent 6deg 18deg);
+  mask-image: radial-gradient(closest-side, #000 25%, transparent 100%);
+  animation: podium-rays 60s linear infinite;
+}
+@keyframes podium-rays {
+  to {
+    rotate: 1turn;
+  }
+}
+.podium-step-gold::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 0.55) 50%, transparent 65%);
+  transform: translateX(-120%);
+  animation: podium-sheen 1.3s var(--ease-out-expo) var(--sheen-delay, 0s) both;
+}
+@keyframes podium-sheen {
+  to {
+    transform: translateX(120%);
+  }
+}
+
+/* A bar that fills over the current TV scene, so the room knows the view will change. */
+@keyframes scene-progress {
   from {
     transform: scaleX(0);
   }

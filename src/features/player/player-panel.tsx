@@ -179,7 +179,10 @@ export function PlayerPanel({
 
       <div className="hairline mt-7 pt-5">
         {view.isFinished ? (
-          <p className="t-medium text-muted">The tournament is over — results are locked.</p>
+          <div>
+            <p className="kicker mb-2">Final result · results locked</p>
+            <p className="t-xl">{row ? finishLine(row.rank, row.sharedRank, view.teams.length) : "The tournament is over."}</p>
+          </div>
         ) : next && opponent ? (
           <>
             <p className="kicker mb-3 flex items-center gap-2">
@@ -249,6 +252,14 @@ export function PlayerPanel({
       </div>
     </section>
   );
+}
+
+/** How your team's tournament ended, in a line. */
+function finishLine(rank: number, shared: boolean, teams: number) {
+  if (rank === 1) return shared ? "Co-champions. Share the glory." : "Champions. Take a bow.";
+  const place = `${ordinal(rank)}${shared ? " (shared)" : ""}`;
+  if (rank <= 3) return `${place} place — on the podium.`;
+  return `${place} of ${teams}. Thanks for playing — see you next tournament.`;
 }
 
 function ordinal(n: number) {

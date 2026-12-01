@@ -5,7 +5,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTournament } from "@/client/hooks/use-tournament";
 import { useTournamentView, type TournamentView } from "@/client/hooks/use-tournament-view";
-import { winnerId, type Match, type TournamentSnapshot } from "@/domain";
+import { podium, winnerId, type Match, type TournamentSnapshot } from "@/domain";
 import { cn } from "@/ui/cn";
 import { LiveDot } from "@/ui/live-dot";
 import { Monogram } from "@/ui/monogram";
@@ -13,12 +13,15 @@ import { RelativeTime, useNow } from "@/ui/relative-time";
 import { Leaderboard } from "../leaderboard/leaderboard";
 import { ResultsMatrix } from "../matrix/results-matrix";
 import { ChampionBanner } from "../tournament/champion-banner";
+import { FinaleIntro, FireworksCanvas, PodiumScene, useFinaleScene, useFireworks, type FinaleScene } from "./finale";
 import { useIdleCursor, useWakeLock } from "./screen-hooks";
 
 /**
  * Info-screen mode for the TVs by the table and in the lunch area: dark,
  * scaled for reading at 3–5 m, everything visible without scrolling, and it
- * announces each new result as it lands.
+ * announces each new result as it lands. Once the last score is in, it
+ * plays "Full time", raises the podium under fireworks, and from then on
+ * alternates between the podium and the full final table.
  */
 export function ScreenApp({ initialSnapshot }: { initialSnapshot: TournamentSnapshot }) {
   const { snapshot, connection, updatedAt } = useTournament(initialSnapshot.tournament.slug, initialSnapshot);
@@ -27,7 +30,12 @@ export function ScreenApp({ initialSnapshot }: { initialSnapshot: TournamentSnap
   useWakeLock();
   const idle = useIdleCursor();
 
+  const finale = useFinaleScene(view.isFinished);
+  const fireworks = useFireworks(finale.scene === "podium", podium(view.standings));
   const compact = view.isFinished && view.teams.length >= 6;
+  // Scenes cross-fade when they change, but whatever is up when the page loads shows at once (and in the
+  // server HTML). Only this wrapper skips its fade: the podium inside still plays its reveal.
+  const sceneFade = finale.key === 0 ? false : { opacity: 0 };
 
   return (
     <div
@@ -38,30 +46,63 @@ export function ScreenApp({ initialSnapshot }: { initialSnapshot: TournamentSnap
         idle && "cursor-none",
       )}
     >
-      <TopBar view={view} connection={connection} updatedAt={updatedAt} />
+      {view.isFinished ? <FireworksCanvas canvas={fireworks.canvas} className="z-0" /> : null}
 
-      {view.isFinished ? (
-        <div className="mt-[2vh] shrink-0">
-          <ChampionBanner view={view} size="screen" />
-        </div>
-      ) : null}
+      <div className="relative z-10 shrink-0">
+        <TopBar view={view} connection={connection} updatedAt={updatedAt} />
+      </div>
 
-      <main className="mt-[2.2vh] grid min-h-0 flex-1 grid-cols-12 gap-x-[3vw] overflow-hidden">
-        <section className="col-span-6 min-h-0" aria-label="Standings">
-          <p className="kicker mb-2.5">Standings</p>
-          <Leaderboard view={view} variant="screen" compact={compact} />
-        </section>
-        <section className="col-span-6 min-h-0" aria-label="Results grid">
-          <p className="kicker mb-2.5">Results</p>
-          <ResultsMatrix view={view} variant="screen" compact={compact} />
-        </section>
-      </main>
+      <div className="relative z-10 mt-[2.2vh] min-h-0 flex-1">
+        <AnimatePresence mode="wait">
+          {finale.scene === "podium" ? (
+            <motion.div
+              key={`podium-${finale.key}`}
+              className="h-full"
+              initial={sceneFade}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0, transition: { duration: 0.6 } }}
+            >
+              <PodiumScene view={view} fireworks={fireworks.handle} />
+            </motion.div>
+          ) : finale.scene !== "intro" ? (
+            <motion.div
+              key={`table-${finale.key}`}
+              className="flex h-full flex-col"
+              initial={sceneFade}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0, transition: { duration: 0.6 } }}
+            >
+              {view.isFinished ? (
+                <div className="mb-[2.2vh] shrink-0">
+                  <ChampionBanner view={view} />
+                </div>
+              ) : null}
+              <main className="grid min-h-0 flex-1 grid-cols-12 gap-x-[3vw] overflow-hidden">
+                <section className="col-span-6 min-h-0" aria-label="Standings">
+                  <p className="kicker mb-2.5">{view.isFinished ? "Final standings" : "Standings"}</p>
+                  <Leaderboard view={view} variant="screen" compact={compact} />
+                </section>
+                <section className="col-span-6 min-h-0" aria-label="Results grid">
+                  <p className="kicker mb-2.5">Results</p>
+                  <ResultsMatrix view={view} variant="screen" compact={compact} />
+                </section>
+              </main>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+      </div>
 
-      <BottomBar view={view} />
+      <div className="relative z-10 shrink-0">
+        <BottomBar view={view} scene={finale.scene} sceneKey={finale.key} sceneMs={finale.durationMs} />
+      </div>
 
       <AnimatePresence>
-        {announcement ? <Announcement key={announcement.id + announcement.version} match={announcement} view={view} /> : null}
+        {/* Once it's over, the finale tells the story; the last result is in the footer. */}
+        {announcement && !view.isFinished ? (
+          <Announcement key={announcement.id + announcement.version} match={announcement} view={view} />
+        ) : null}
       </AnimatePresence>
+      <AnimatePresence>{finale.scene === "intro" ? <FinaleIntro view={view} /> : null}</AnimatePresence>
     </div>
   );
 }
@@ -106,14 +147,24 @@ function TopBar({
   );
 }
 
-function BottomBar({ view }: { view: TournamentView }) {
+function BottomBar({
+  view,
+  scene,
+  sceneKey,
+  sceneMs,
+}: {
+  view: TournamentView;
+  scene: FinaleScene | null;
+  sceneKey: number;
+  sceneMs: number;
+}) {
   const { latest, next, teamsById, isFinished, clinched, standings } = view;
   const url = usePublicUrl(view.tournament.slug, !isFinished);
 
   return (
     <footer className="mt-[2vh] grid shrink-0 grid-cols-12 items-end gap-x-[3vw]">
       <div className="hairline col-span-4 pt-3.5">
-        <p className="kicker mb-1.5">Latest result</p>
+        <p className="kicker mb-1.5">{isFinished ? "Final match" : "Latest result"}</p>
         {latest?.result ? (
           <p className="flex items-center gap-3 t-xl">
             <Monogram team={teamsById.get(latest.homeTeamId)!} size="sm" />
@@ -135,7 +186,20 @@ function BottomBar({ view }: { view: TournamentView }) {
           {isFinished ? "Status" : next ? "Next up" : clinched ? "Title clinched" : "Status"}
         </p>
         {isFinished ? (
-          <p className="t-xl">Final standings · results locked</p>
+          <>
+            <p className="t-xl">
+              Results locked{" "}
+              <span className="text-muted">· {scene === "table" ? "podium next" : "full table next"}</span>
+            </p>
+            {/* Fills over the current scene, so nobody is surprised when the view changes. */}
+            <div className="mt-2.5 h-0.5 w-full overflow-hidden bg-white/10" aria-hidden="true">
+              <div
+                key={sceneKey}
+                className="h-full origin-left bg-white/45"
+                style={{ animation: `scene-progress ${sceneMs}ms linear both` }}
+              />
+            </div>
+          </>
         ) : next ? (
           <p className="flex min-w-0 items-center gap-3 t-xl">
             <Monogram team={teamsById.get(next.homeTeamId)!} size="sm" />

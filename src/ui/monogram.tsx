@@ -7,6 +7,9 @@ const sizes = {
   md: "size-9 text-[0.75rem]",
   lg: "size-12 text-[0.95rem]",
   xl: "size-20 text-[1.6rem]",
+  /** The podium: big enough to read from across the room. */
+  "2xl": "size-24 text-[1.9rem]",
+  "3xl": "size-32 text-[2.6rem]",
 } as const;
 
 /**
