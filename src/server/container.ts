@@ -42,7 +42,7 @@ type Shared = Pick<Container, "publisher" | "realtime" | "subscribe"> & {
   memory: MemoryStore | null;
   db: Db | null;
 };
-const SHARED_KEY = "__foosball_shared_v3";
+const SHARED_KEY = "__foosball_shared_v4";
 const globalRef = globalThis as typeof globalThis & { [SHARED_KEY]?: Shared };
 
 export function container(): Container {
