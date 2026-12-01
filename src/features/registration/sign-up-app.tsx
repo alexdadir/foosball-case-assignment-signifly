@@ -26,6 +26,7 @@ import { useNow } from "@/ui/relative-time";
 import { Sheet } from "@/ui/sheet";
 import { useToast } from "@/ui/toast";
 import { TournamentDeletedView } from "../tournament/tournament-deleted-view";
+import { TournamentTitle } from "../tournaments/tournament-title";
 import { Roster } from "./roster";
 import { nativeShare, useCanNativeShare, useCopy, useJoinUrl } from "./share";
 import { CapacityMeter, DeadlineText, SignUpBadge } from "./sign-up-status";
@@ -273,7 +274,7 @@ function Hero({ snapshot, state }: { snapshot: TournamentSnapshot; state: SignUp
           </span>
         ) : null}
       </div>
-      <h1 className="mt-4 max-w-[18ch] t-h2 text-balance">{tournament.name}</h1>
+      <TournamentTitle name={tournament.name} slug={tournament.slug} variant="hero" className="mt-4" />
       <p className="mt-5 max-w-[46ch] t-large text-muted">
         {state.open && late
           ? "It's already underway, and there's still room. Sign up and you play every team: your matches slot into the queue."

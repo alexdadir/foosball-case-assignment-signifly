@@ -19,13 +19,13 @@ import {
   type TournamentSnapshot,
 } from "@/domain";
 import { Button, ButtonLink } from "@/ui/button";
-import { ArrowLeft, ArrowRight, ChevronDown, Lock, Pencil, Plus, Screen, Trash } from "@/ui/icons";
+import { ArrowLeft, ArrowRight, Lock, Pencil, Plus, Screen, Trash } from "@/ui/icons";
 import { useNow } from "@/ui/relative-time";
 import { Sheet } from "@/ui/sheet";
 import { DeleteTournamentSheet } from "../admin/delete-tournament-sheet";
 import { UnlockForm } from "../admin/unlock-form";
 import { TournamentDeletedView } from "../tournament/tournament-deleted-view";
-import { TournamentSwitcher } from "../tournaments/tournament-switcher";
+import { TournamentTitle } from "../tournaments/tournament-title";
 import { DeadlinePicker } from "./deadline-picker";
 import { InvitePanel } from "./invite-panel";
 import { Roster } from "./roster";
@@ -64,7 +64,6 @@ export function RegistrationConsole({
   const removeTournament = useDeleteTournament(slug);
   const now = useNow(15_000, snapshot.tournament.registration?.closesAt);
   const [sheet, setSheet] = useState<SheetState>(null);
-  const [switcherOpen, setSwitcherOpen] = useState(false);
 
   if (isDeleted && !removeTournament.isSuccess) return <TournamentDeletedView />;
 
@@ -89,7 +88,6 @@ export function RegistrationConsole({
         state={state}
         count={`${teams.length} of ${registration.maxTeams} teams`}
         closesAt={registration.closesAt}
-        onSwitch={() => setSwitcherOpen(true)}
         onLock={() => session.lock.mutate()}
         meter={<CapacityMeter teams={[...teams].sort((a, b) => a.seed - b.seed)} maxTeams={registration.maxTeams} />}
       />
@@ -262,7 +260,6 @@ export function RegistrationConsole({
         onClose={close}
         onConfirm={(payload) => removeTournament.mutate(payload)}
       />
-      <TournamentSwitcher open={switcherOpen} currentSlug={slug} onClose={() => setSwitcherOpen(false)} />
     </>
   );
 }
@@ -275,7 +272,6 @@ export function ConsoleHeader({
   count,
   closesAt,
   meter,
-  onSwitch,
   onLock,
 }: {
   slug: string;
@@ -285,7 +281,6 @@ export function ConsoleHeader({
   count: string;
   closesAt: string | null;
   meter: ReactNode;
-  onSwitch: () => void;
   onLock: () => void;
 }) {
   return (
@@ -301,18 +296,7 @@ export function ConsoleHeader({
         <span className="rounded-full bg-signal-green px-2.5 py-0.5 text-black">Scorekeeper mode</span>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <button
-          type="button"
-          onClick={onSwitch}
-          className="group -ml-1 flex min-w-0 items-center gap-2 rounded-xs px-1 text-left"
-          aria-label={`${name} — switch tournament`}
-        >
-          <h1 className="min-w-0 truncate t-h3">{name}</h1>
-          <ChevronDown
-            size={28}
-            className="shrink-0 text-muted transition-transform duration-300 group-hover:translate-y-0.5 group-hover:text-fg"
-          />
-        </button>
+        <TournamentTitle name={name} slug={slug} />
         <div className="flex flex-wrap items-center gap-2">
           <ButtonLink href={`/t/${slug}/screen`} variant="outline" size="sm" className="max-sm:hidden">
             <Screen /> Screen mode

@@ -27,6 +27,7 @@ import { LiveDot, type ConnectionStatus } from "@/ui/live-dot";
 import { useNow } from "@/ui/relative-time";
 import { Sheet } from "@/ui/sheet";
 import { TournamentDeletedView } from "../tournament/tournament-deleted-view";
+import { TournamentTitle } from "../tournaments/tournament-title";
 import { nativeShare, useCanNativeShare, useCopy, useJoinUrl } from "../registration/share";
 import { Fact, PanelSection, Step } from "../registration/sign-up-app";
 import { DeadlineText, SignUpBadge } from "../registration/sign-up-status";
@@ -224,7 +225,7 @@ function Hero({
         ) : null}
         <span>Random teams</span>
       </div>
-      <h1 className="mt-4 max-w-[18ch] t-h2 text-balance">{tournament.name}</h1>
+      <TournamentTitle name={tournament.name} slug={tournament.slug} variant="hero" className="mt-4" />
       <p className="mt-5 max-w-[46ch] t-large text-muted">
         {state.open
           ? "Sign up on your own. When everyone's in, the teams of two are drawn at random: a new teammate, and a fair shot for everyone."

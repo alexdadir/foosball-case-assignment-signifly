@@ -56,7 +56,7 @@ test("toggles dark mode, persists across reloads and routes, and toggles back", 
   await context.close();
 });
 
-test("follows OS dark preference by default and respects manual override", async ({ browser }) => {
+test("defaults to light even when the OS prefers dark, and respects a manual switch", async ({ browser }) => {
   const context = await browser.newContext({ colorScheme: "dark" });
   const page = await context.newPage();
 
@@ -65,17 +65,17 @@ test("follows OS dark preference by default and respects manual override", async
   const header = page.locator("header").first();
   const toggle = page.getByRole("switch", { name: /Switch to (dark|light) mode/ });
 
-  await expect(html).toHaveAttribute("data-theme", "dark");
-  await expect(toggle).toHaveAttribute("aria-checked", "true");
-  await expectVisibleLogo(header, "white");
+  await expect(html).toHaveAttribute("data-theme", "light");
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await expectVisibleLogo(header, "black");
 
-  // Manual switch to light overrides OS preference across reloads.
+  // Manual switch to dark sticks across reloads.
   await toggle.click();
-  await expect(html).toHaveAttribute("data-theme", "light");
-  await expectVisibleLogo(header, "black");
+  await expect(html).toHaveAttribute("data-theme", "dark");
+  await expectVisibleLogo(header, "white");
   await page.reload();
-  await expect(html).toHaveAttribute("data-theme", "light");
-  await expectVisibleLogo(header, "black");
+  await expect(html).toHaveAttribute("data-theme", "dark");
+  await expectVisibleLogo(header, "white");
   await context.close();
 });
 
@@ -127,5 +127,22 @@ test("leaving the info-screen hands the theme back to the web app", async ({ bro
   await page.goForward();
   await expect(page).toHaveURL(/\/screen$/);
   await expect(body).toHaveCSS("background-color", "rgb(0, 0, 0)");
+  await context.close();
+});
+
+test("the info-screen's back button returns to the tournament and leaves TV mode", async ({ browser, isMobile }) => {
+  test.skip(isMobile, "The Screen mode link is desktop-only.");
+  const context = await browser.newContext({ colorScheme: "light" });
+  const page = await context.newPage();
+  const body = page.locator("body");
+
+  await page.goto("/t/autumn-cup-2026");
+  await page.getByRole("link", { name: "Screen mode" }).click();
+  await expect(page).toHaveURL(/\/t\/autumn-cup-2026\/screen$/);
+  await expect(body).toHaveCSS("background-color", "rgb(0, 0, 0)");
+
+  await page.getByRole("link", { name: "Back" }).filter({ visible: true }).click();
+  await expect(page).toHaveURL(/\/t\/autumn-cup-2026$/);
+  await expect(body).toHaveCSS("background-color", "rgb(255, 255, 255)");
   await context.close();
 });

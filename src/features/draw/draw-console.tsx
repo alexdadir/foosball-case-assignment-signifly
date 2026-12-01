@@ -24,7 +24,6 @@ import { UnlockForm } from "../admin/unlock-form";
 import { InvitePanel } from "../registration/invite-panel";
 import { ConsoleHeader, DeleteSection, SettingsPanel } from "../registration/registration-console";
 import { TournamentDeletedView } from "../tournament/tournament-deleted-view";
-import { TournamentSwitcher } from "../tournaments/tournament-switcher";
 import { DrawSheet } from "./draw-sheet";
 import { NamesInput } from "./names-input";
 import { PlayerMeter, PlayerRoster } from "./player-roster";
@@ -54,7 +53,6 @@ export function DrawConsole({
   const toast = useToast();
   const now = useNow(15_000, snapshot.tournament.registration?.closesAt);
   const [sheet, setSheet] = useState<SheetState>(null);
-  const [switcherOpen, setSwitcherOpen] = useState(false);
 
   if (isDeleted && !removeTournament.isSuccess) return <TournamentDeletedView />;
 
@@ -79,7 +77,6 @@ export function DrawConsole({
         state={state}
         count={`${players.length} of ${capacity} players · random teams`}
         closesAt={registration.closesAt}
-        onSwitch={() => setSwitcherOpen(true)}
         onLock={() => session.lock.mutate()}
         meter={<PlayerMeter count={players.length} capacity={capacity} />}
       />
@@ -208,7 +205,6 @@ export function DrawConsole({
         onClose={close}
         onConfirm={(payload) => removeTournament.mutate(payload)}
       />
-      <TournamentSwitcher open={switcherOpen} currentSlug={slug} onClose={() => setSwitcherOpen(false)} />
     </>
   );
 }

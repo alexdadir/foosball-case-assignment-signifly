@@ -21,6 +21,7 @@ import { Monogram } from "@/ui/monogram";
 import { NumberRoll } from "@/ui/number-roll";
 import { useNow } from "@/ui/relative-time";
 import { SigniflyBrand } from "../chrome/signifly-logo";
+import { ScreenBackLink } from "../screen/screen-back-link";
 import { useIdleCursor, useWakeLock } from "../screen/screen-hooks";
 import { Initials } from "../draw/draw-board";
 import { PlayerMeter, PlayerRoster } from "../draw/player-roster";
@@ -70,6 +71,7 @@ export function ScreenLobby({ initialSnapshot }: { initialSnapshot: TournamentSn
           <h1 className="truncate t-h3">{tournament.name}</h1>
         </div>
         <div className="flex shrink-0 items-center gap-8 t-large">
+          <ScreenBackLink slug={slug} idle={idle} />
           <SignUpBadge state={state} />
           <LiveDot status={connection} showLabel={connection !== "live"} />
           <time className="tabular" suppressHydrationWarning>

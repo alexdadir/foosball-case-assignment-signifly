@@ -16,6 +16,7 @@ import { ResultsMatrix } from "../matrix/results-matrix";
 import { ChampionBanner } from "../tournament/champion-banner";
 import { TournamentDeletedView } from "../tournament/tournament-deleted-view";
 import { FinaleIntro, FireworksCanvas, PodiumScene, useFinaleScene, useFireworks, type FinaleScene } from "./finale";
+import { ScreenBackLink } from "./screen-back-link";
 import { useIdleCursor, useWakeLock } from "./screen-hooks";
 
 /**
@@ -57,7 +58,7 @@ export function ScreenApp({ initialSnapshot }: { initialSnapshot: TournamentSnap
       {view.isFinished ? <FireworksCanvas canvas={fireworks.canvas} className="z-0" /> : null}
 
       <div className="relative z-10 shrink-0">
-        <TopBar view={view} connection={connection} updatedAt={updatedAt} />
+        <TopBar view={view} connection={connection} updatedAt={updatedAt} idle={idle} />
       </div>
 
       <div className="relative z-10 mt-6 min-h-0 flex-1 xl:mt-[2.2vh]">
@@ -119,10 +120,12 @@ function TopBar({
   view,
   connection,
   updatedAt,
+  idle,
 }: {
   view: TournamentView;
   connection: "live" | "connecting" | "offline";
   updatedAt: number;
+  idle: boolean;
 }) {
   const now = useNow(10_000);
   return (
@@ -132,6 +135,7 @@ function TopBar({
         <h1 className="truncate t-h3">{view.tournament.name}</h1>
       </div>
       <div className="flex shrink-0 items-center gap-5 t-medium sm:gap-8 sm:t-large">
+        <ScreenBackLink slug={view.tournament.slug} idle={idle} />
         <span className="text-muted tabular">
           {view.progress.played}/{view.progress.total} played
         </span>

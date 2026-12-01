@@ -21,10 +21,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#000000" },
-  ],
+  // Light by default; the theme hook swaps this when someone picks dark.
+  themeColor: "#ffffff",
   viewportFit: "cover",
 };
 

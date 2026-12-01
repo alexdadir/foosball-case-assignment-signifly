@@ -19,7 +19,7 @@ import {
 } from "@/domain";
 import { Button, ButtonLink } from "@/ui/button";
 import { cn } from "@/ui/cn";
-import { ArrowLeft, ChevronDown, Lock, Pencil, Plus, Screen, Share } from "@/ui/icons";
+import { ArrowLeft, Lock, Pencil, Plus, Screen, Share } from "@/ui/icons";
 import { LiveDot, type ConnectionStatus } from "@/ui/live-dot";
 import { useNow } from "@/ui/relative-time";
 import { Tabs } from "@/ui/tabs";
@@ -42,7 +42,7 @@ import { WhoAreYouSheet } from "../player/who-are-you-sheet";
 import { QuickReportSheet } from "../score-entry/quick-report-sheet";
 import { ScoreEntrySheet } from "../score-entry/score-entry-sheet";
 import { TeamGrid, TeamSheet } from "../teams/team-grid";
-import { TournamentSwitcher } from "../tournaments/tournament-switcher";
+import { TournamentTitle } from "../tournaments/tournament-title";
 import { FinaleStage } from "../finale/finale-stage";
 import { OnTheTable } from "./on-the-table";
 import { ShareSheet } from "./share-sheet";
@@ -99,7 +99,6 @@ export function TournamentApp({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [statusOpen, setStatusOpen] = useState(false);
   const [whoOpen, setWhoOpen] = useState(false);
-  const [switcherOpen, setSwitcherOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const panelVisible = useInView(panelRef);
@@ -158,7 +157,6 @@ export function TournamentApp({
         view={view}
         connection={connection}
         mode={mode}
-        onSwitch={() => setSwitcherOpen(true)}
         onShare={() => setShareOpen(true)}
         onStatus={() => setStatusOpen(true)}
         onLock={() => session.lock.mutate()}
@@ -368,7 +366,6 @@ export function TournamentApp({
         isFinished={view.isFinished}
         onClose={() => setShareOpen(false)}
       />
-      <TournamentSwitcher open={switcherOpen} currentSlug={slug} onClose={() => setSwitcherOpen(false)} />
       <CelebrationOverlay celebration={celebration.active} onDismiss={celebration.dismiss} />
       {scorekeeper ? (
         <StatusSheet
@@ -414,7 +411,6 @@ function Header({
   view,
   connection,
   mode,
-  onSwitch,
   onShare,
   onStatus,
   onLock,
@@ -422,7 +418,6 @@ function Header({
   view: TournamentView;
   connection: ConnectionStatus;
   mode: "public" | "admin";
-  onSwitch: () => void;
   onShare: () => void;
   onStatus: () => void;
   onLock: () => void;
@@ -450,18 +445,7 @@ function Header({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <button
-          type="button"
-          onClick={onSwitch}
-          className="group -ml-1 flex min-w-0 items-center gap-2 rounded-xs px-1 text-left"
-          aria-label={`${tournament.name} — switch tournament`}
-        >
-          <h1 className="min-w-0 truncate t-h3">{tournament.name}</h1>
-          <ChevronDown
-            size={28}
-            className="shrink-0 text-muted transition-transform duration-300 group-hover:translate-y-0.5 group-hover:text-fg"
-          />
-        </button>
+        <TournamentTitle name={tournament.name} slug={slug} />
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" size="sm" onClick={onShare}>
             <Share /> Share
