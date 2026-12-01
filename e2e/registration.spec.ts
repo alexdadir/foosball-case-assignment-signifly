@@ -11,7 +11,8 @@ test.describe.configure({ mode: "serial" });
 async function createWithSignUps(page: Page, name: string) {
   await page.goto("/t/new");
   await page.getByPlaceholder("e.g. Winter Cup 2026").fill(name);
-  await expect(page.getByRole("radio", { name: /Players sign up/ })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("radio", { name: /Fixed teams/ })).toHaveAttribute("aria-checked", "true");
+  // No teams typed in, so everyone signs up with the link.
   await page.getByPlaceholder("••••").fill("2468");
   await page.getByRole("button", { name: "Create & open sign-ups" }).click();
   await page.waitForURL(/\/t\/[a-z0-9-]+\/admin$/);
@@ -99,15 +100,39 @@ test("only a team's own browser, or the scorekeeper, can change its sign-up", as
   await stranger.close();
 });
 
+test("teams entered up front can wait for sign-ups instead of starting right away", async ({ page }, testInfo) => {
+  await page.goto("/t/new");
+  await page.getByPlaceholder("e.g. Winter Cup 2026").fill(`Wait for sign-ups ${testInfo.project.name} ${Date.now()}`);
+  const players = page.getByPlaceholder("Name", { exact: true });
+  await players.nth(0).fill("Ann Berg");
+  await players.nth(1).fill("Bo Holm");
+  // One team isn't enough to play: the tournament opens for sign-ups.
+  await expect(page.getByRole("button", { name: "Create & open sign-ups" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start right away" })).toHaveCount(0);
+  await players.nth(2).fill("Cy Dahl");
+  // Two teams: starting right away is the default, and waiting is one tap.
+  await expect(page.getByRole("button", { name: "Create & start playing" })).toBeVisible();
+  await page.getByRole("button", { name: "Wait for sign-ups" }).click();
+  await page.getByPlaceholder("••••").fill("2468");
+  await page.getByRole("button", { name: "Create & open sign-ups" }).click();
+  await page.waitForURL(/\/t\/[a-z0-9-]+\/admin$/);
+
+  // Sign-ups are open with both teams already in, and nothing is played until the scorekeeper starts.
+  await expect(page.getByRole("heading", { name: /Share the link/ })).toBeVisible();
+  await expect(page.getByText("Ann Berg & Bo Holm")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Start tournament/ })).toBeVisible();
+});
+
 test("a team joins after the first score, and its matches go into the queue", async ({ page, browser }, testInfo) => {
   // Three colleagues start playing right away; sign-ups stay open for others.
   await page.goto("/t/new");
   await page.getByPlaceholder("e.g. Winter Cup 2026").fill(`Late entry ${testInfo.project.name} ${Date.now()}`);
-  await page.getByRole("radio", { name: /Start playing now/ }).click();
-  await expect(page.getByRole("checkbox", { name: /Others can join while you play/ })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: /Others can sign up with a link/ })).toBeChecked();
+  await page.getByRole("button", { name: "Add team" }).click();
   const players = page.getByPlaceholder("Name", { exact: true });
   for (const [i, name] of ["Ann Berg", "Cy Dahl", "Ed Falk"].entries()) await players.nth(i * 2).fill(name);
-  await page.getByRole("button", { name: "Remove team 4" }).click();
+  // Two teams or more: play starts right away unless the scorekeeper waits for sign-ups.
+  await expect(page.getByRole("button", { name: "Start right away" })).toHaveAttribute("aria-pressed", "true");
   await page.getByPlaceholder("••••").fill("2468");
   await page.getByRole("button", { name: "Create & start playing" }).click();
   await page.waitForURL(/\/t\/[a-z0-9-]+\/admin$/);

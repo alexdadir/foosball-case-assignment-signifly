@@ -5,7 +5,9 @@ test.describe.configure({ mode: "serial" });
 async function createManualTournament(page: Page, name: string) {
   await page.goto("/t/new");
   await page.getByPlaceholder("e.g. Winter Cup 2026").fill(name);
-  await page.getByRole("radio", { name: /Start playing now/ }).click();
+  // Two rows to start with; four teams need two more. With two or more teams, play starts right away.
+  await page.getByRole("button", { name: "Add team" }).click();
+  await page.getByRole("button", { name: "Add team" }).click();
   const players = page.getByPlaceholder("Name", { exact: true });
   const teams = [
     ["Rod Rockets", "Ann", "Bo"],

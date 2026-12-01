@@ -10,8 +10,9 @@ test.describe.configure({ mode: "serial" });
 async function createTournament(page: Page, name: string) {
   await page.goto("/t/new");
   await page.getByPlaceholder("e.g. Winter Cup 2026").fill(name);
-  // Sign-ups are the default; this test types every team in up front.
-  await page.getByRole("radio", { name: /Start playing now/ }).click();
+  // This test types every team in up front: with two or more teams, play starts right away.
+  await page.getByRole("button", { name: "Add team" }).click();
+  await page.getByRole("button", { name: "Add team" }).click();
   const players = page.getByPlaceholder("Name", { exact: true });
   // The last team gets no name, so it goes by its players: "Gus & Hal".
   const teams = [

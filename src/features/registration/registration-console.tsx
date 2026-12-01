@@ -405,7 +405,12 @@ export function SettingsPanel({
       <div className="space-y-9">
         <fieldset>
           <legend className="mb-3 t-medium">Sign-ups close</legend>
-          <DeadlinePicker value={closesAt} onChange={setClosesAt} committed={registration.closesAt} />
+          <DeadlinePicker
+            value={closesAt}
+            onChange={setClosesAt}
+            committed={registration.closesAt}
+            noDeadline={players ? "Open until you draw the teams." : undefined}
+          />
         </fieldset>
 
         <fieldset>

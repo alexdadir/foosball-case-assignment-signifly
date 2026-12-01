@@ -265,7 +265,7 @@ export const CreateTournamentSchema = z
       ctx.addIssue({
         code: "custom",
         path: ["teams"],
-        message: value.registration ? "Add at least two teams to start playing now" : "Add at least two teams, or let players sign up",
+        message: value.registration ? "Add at least two teams to start playing now" : "Add at least two teams, or let others sign up with a link",
       });
     }
     if (value.registration && value.teams.length > value.registration.maxTeams) {

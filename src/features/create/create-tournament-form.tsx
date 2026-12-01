@@ -21,7 +21,7 @@ import {
 import { Button } from "@/ui/button";
 import { cn } from "@/ui/cn";
 import { Field, Input } from "@/ui/field";
-import { Check, Close, Plus, Share, Shuffle, Users } from "@/ui/icons";
+import { Check, Close, Plus, Shuffle, Users } from "@/ui/icons";
 import { Monogram } from "@/ui/monogram";
 import { useToast } from "@/ui/toast";
 import { DrawBoard } from "../draw/draw-board";
@@ -33,12 +33,14 @@ import { SpotsStepper } from "../registration/spots-stepper";
 
 type TeamDraft = { key: number; name: string; player1: string; player2: string; color: TeamColor };
 /**
- * How it starts: teams sign up through a shared link first; the
- * scorekeeper enters who's here and play starts now (others can still join
- * while it's played); or random teams, drawn from a list of single players
- * that the scorekeeper types in and/or that fills up through a shared link.
+ * How teams are made. Fixed teams: the scorekeeper enters the teams they
+ * know, shares a link so teams sign themselves up, or both. Random teams:
+ * drawn from a list of single players that the scorekeeper types in and/or
+ * that fills up through a shared link.
  */
-type Mode = "signups" | "manual" | "draw";
+type Mode = "teams" | "draw";
+/** Fixed teams, with two or more entered and the link open: play now (others join mid-play), or sign-ups first. */
+type StartWhen = "now" | "wait";
 
 const emptyTeam = (key: number): TeamDraft => ({ key, name: "", player1: "", player2: "", color: colorForIndex(key) });
 const isBlank = (t: TeamDraft) => !t.name.trim() && !t.player1.trim() && !t.player2.trim();
@@ -49,12 +51,16 @@ export function CreateTournamentForm() {
   const toast = useToast();
   const formRef = useRef<HTMLFormElement>(null);
   const [name, setName] = useState("");
-  const [mode, setMode] = useState<Mode>("signups");
+  const [mode, setMode] = useState<Mode>("teams");
   const [closesAt, setClosesAt] = useState<string | null>(null);
-  const [maxTeams, setMaxTeams] = useState(MAX_TEAMS);
+  const [spotsSetting, setSpots] = useState(MAX_TEAMS);
   const [openToOthers, setOpenToOthers] = useState(true);
-  const [teams, setTeams] = useState<TeamDraft[]>([]);
-  const [nextKey, setNextKey] = useState(0);
+  const [startWhen, setStartWhen] = useState<StartWhen>("now");
+  // Two empty rows to type into; rows left empty are skipped, so they never block "just share a link".
+  const [teams, setTeams] = useState<TeamDraft[]>(() => Array.from({ length: MIN_TEAMS }, (_, i) => emptyTeam(i)));
+  const [nextKey, setNextKey] = useState(MIN_TEAMS);
+  // The row just added with "Add team": its first field takes focus.
+  const [focusKey, setFocusKey] = useState<number | null>(null);
   const [targetScore, setTargetScore] = useState(10);
   const [legs, setLegs] = useState<1 | 2>(1);
   const [pin, setPin] = useState("");
@@ -64,18 +70,29 @@ export function CreateTournamentForm() {
   // Random teams: the names so far, whether others add theirs through a link, and how many fit.
   const [drawNames, setDrawNames] = useState<string[]>([]);
   const [drawSignUps, setDrawSignUps] = useState(true);
-  const [spotsSetting, setMaxPlayers] = useState(MAX_PLAYERS);
+  const [playerSpotsSetting, setMaxPlayers] = useState(MAX_PLAYERS);
   // Never fewer spots than names already listed.
   const playerSpotsMin = Math.max(MIN_TEAMS, drawnTeamCount(drawNames.length)) * PLAYERS_PER_TEAM;
-  const maxPlayers = Math.max(spotsSetting, playerSpotsMin);
+  const maxPlayers = Math.max(playerSpotsSetting, playerSpotsMin);
 
-  const signUps = mode === "signups";
   const draw = mode === "draw";
   const drawOpen = draw && drawSignUps;
   const drawPlayers = useMemo(() => drawNames.map((n) => ({ id: n, name: n })), [drawNames]);
   // Drawing right here only when nobody else signs up: otherwise the draw happens once everyone's in.
   const preview = useDraw(drawPlayers, draw && !drawSignUps && drawNames.length >= MIN_DRAW_PLAYERS);
-  const usesSignUpSettings = signUps || drawOpen;
+
+  // Fixed teams: only rows with something typed in count.
+  const filled = teams.filter((t) => !isBlank(t));
+  const filledIndex = new Map(filled.map((t, i) => [t.key, i]));
+  // Spots never block a team typed in here: they grow to fit.
+  const maxTeams = Math.max(spotsSetting, filled.length, MIN_TEAMS);
+  const spotsLeft = maxTeams - filled.length;
+  const canStart = filled.length >= MIN_TEAMS;
+  // Without the link every team is entered here, so play starts now. With it, play
+  // starts as soon as two teams are in, unless the scorekeeper waits for sign-ups.
+  const teamsStartNow = !openToOthers || (canStart && startWhen === "now");
+  const linkOn = draw ? drawSignUps : openToOthers;
+  const startsNow = draw ? !drawSignUps : teamsStartNow;
 
   const input: CreateTournamentInput = drawOpen
     ? {
@@ -101,17 +118,13 @@ export function CreateTournamentForm() {
           name,
           pin,
           format: { targetScore, legs },
-          teams: teams.map((t) => ({
+          teams: filled.map((t) => ({
             name: t.name,
             color: t.color,
             members: [t.player1, t.player2].map((p) => p.trim()).filter(Boolean),
           })),
-          registration: signUps
-            ? { closesAt, maxTeams, entry: "teams" }
-            : openToOthers
-              ? { closesAt: null, maxTeams: MAX_TEAMS, entry: "teams" }
-              : null,
-          startNow: !signUps,
+          registration: openToOthers ? { closesAt, maxTeams, entry: "teams" } : null,
+          startNow: teamsStartNow,
         };
   const parsed = CreateTournamentSchema.safeParse(input);
   const errors = new Map<string, string>();
@@ -127,14 +140,13 @@ export function CreateTournamentForm() {
       `Add at least ${MIN_DRAW_PLAYERS} names to draw two teams, or let others sign up with a link.`,
     );
   }
-  const deadlinePast = usesSignUpSettings && closesAt !== null && isPast(closesAt, new Date());
+  const deadlinePast = linkOn && closesAt !== null && isPast(closesAt, new Date());
   if (deadlinePast) errors.set("registration.closesAt", "That time has passed. Pick one in the future.");
   const valid = parsed.success && !deadlinePast && !errors.has("players");
   const error = (path: string) => (submitted ? errors.get(path) : undefined);
   // What each team will be called: its chosen name, or its players' names.
   const resolvedNames = resolveTeamNames(input.teams);
   const shortNames = uniqueShortNames(resolvedNames.map((n) => n || "?"));
-  const teamLimit = signUps ? maxTeams : MAX_TEAMS;
 
   function updateTeam(key: number, patch: Partial<TeamDraft>) {
     setTeams((all) => all.map((t) => (t.key === key ? { ...t, ...patch } : t)));
@@ -160,24 +172,25 @@ export function CreateTournamentForm() {
     setNextKey((k) => k + count);
   }
 
+  function addTeam() {
+    addTeams(1);
+    setFocusKey(nextKey);
+  }
+
+  function chooseLink(open: boolean) {
+    setOpenToOthers(open);
+    // Without a link every team is entered here: make room for at least two.
+    if (!open && teams.length < MIN_TEAMS) addTeams(MIN_TEAMS - teams.length);
+  }
+
   function chooseMode(next: Mode) {
     if (next === mode) return;
     setMode(next);
-    if (next === "draw") {
-      // Names already typed into teams carry over to the list for the draw.
-      if (drawNames.length === 0) {
-        const known = teams.flatMap((t) => [t.player1, t.player2]).map((p) => p.trim()).filter(Boolean);
-        setDrawNames([...new Map(known.map((n) => [n.toLowerCase(), n])).values()].slice(0, MAX_PLAYERS));
-      }
-    } else if (next === "manual") {
-      // Entering teams by hand: start from a few empty rows, as before.
-      const kept = teams.filter((t) => !isBlank(t));
-      addTeams(Math.max(0, 4 - kept.length), kept);
-    } else {
-      // Sign-ups: keep only the teams actually filled in; the rest will sign up.
-      const kept = teams.filter((t) => !isBlank(t));
-      setTeams(kept);
-      setMaxTeams((m) => Math.max(m, kept.length, MIN_TEAMS));
+    setFocusKey(null);
+    // Names already typed into teams carry over to the list for the draw.
+    if (next === "draw" && drawNames.length === 0) {
+      const known = teams.flatMap((t) => [t.player1, t.player2]).map((p) => p.trim()).filter(Boolean);
+      setDrawNames([...new Map(known.map((n) => [n.toLowerCase(), n])).values()].slice(0, MAX_PLAYERS));
     }
   }
 
@@ -199,8 +212,10 @@ export function CreateTournamentForm() {
       const { slug } = await tournamentClient.create(parsed.data);
       if (drawOpen) toast.show({ message: "Sign-ups are open. Share the link, and draw the teams when everyone's in." });
       else if (draw) toast.show({ message: `${preview.teams.length} teams drawn. Game on!` });
-      else if (signUps) toast.show({ message: "Sign-ups are open. Share the link and watch the teams roll in." });
-      else if (openToOthers) toast.show({ message: "Game on. Share the link: others can join while you play." });
+      else if (!teamsStartNow) toast.show({ message: "Sign-ups are open. Share the link and watch the teams roll in." });
+      else if (openToOthers && spotsLeft > 0) {
+        toast.show({ message: "Game on. Share the link: others can join while you play." });
+      }
       router.push(`/t/${slug}/admin`);
     } catch (e) {
       setServerError(e instanceof Error ? e.message : "Could not create the tournament.");
@@ -209,9 +224,11 @@ export function CreateTournamentForm() {
   }
 
   const drawTeamCount = drawOpen ? maxPlayers / PLAYERS_PER_TEAM : preview.teams.length;
-  const total = matchCount(draw ? drawTeamCount : signUps ? maxTeams : teams.length, legs);
+  const total = matchCount(draw ? drawTeamCount : teamsStartNow ? filled.length : maxTeams, legs);
   const teamsError = error("teams");
   const playersError = error("players") ?? error("players.0");
+  const matchesText = (n: number) => `${n} ${n === 1 ? "match" : "matches"}`;
+  const matches = (n: number) => <span className="text-fg tabular">{matchesText(n)}</span>;
 
   return (
     <form ref={formRef} onSubmit={submit} noValidate className="container-site pb-40">
@@ -237,26 +254,18 @@ export function CreateTournamentForm() {
               Teams of two, drawn at random: great for mixing the office. With an odd number of players, one plays
               solo.
             </>
-          ) : signUps ? (
-            <>Everyone signs their own team up from a link. You keep the final say: add, edit or remove any team.</>
           ) : (
             <>
-              Enter the teams who are here. {teams.length} of {MAX_TEAMS} · tap a tile to change its colour.
+              Add the teams who are here, share a link so others sign up, or both. Tap a tile to change its colour.
               <br />
-              Just add the players — team names are optional and default to &ldquo;Alex &amp; Signe&rdquo;.
+              Team names are optional and default to &ldquo;Alex &amp; Signe&rdquo;.
             </>
           )
         }
       >
-        <div role="radiogroup" aria-label="How teams get in" className="grid gap-3 lg:grid-cols-3">
-          <ModeOption
-            selected={signUps}
-            onSelect={() => chooseMode("signups")}
-            icon={<Share size={20} />}
-            title="Teams sign up"
-            badge="Easiest"
-          >
-            Share a link. Each team registers itself in a minute, and shows up live.
+        <div role="radiogroup" aria-label="How teams are made" className="grid gap-3 md:grid-cols-2">
+          <ModeOption selected={!draw} onSelect={() => chooseMode("teams")} icon={<Users size={20} />} title="Fixed teams">
+            Add the teams you know, share a sign-up link, or both.
           </ModeOption>
           <ModeOption
             selected={draw}
@@ -264,49 +273,9 @@ export function CreateTournamentForm() {
             icon={<Shuffle size={20} />}
             title="Random teams"
           >
-            Everyone signs up on their own, or you list the names. Teams of two are drawn at random.
-          </ModeOption>
-          <ModeOption
-            selected={mode === "manual"}
-            onSelect={() => chooseMode("manual")}
-            icon={<Users size={20} />}
-            title="Start playing now"
-          >
-            Enter the teams who are here and play right away. Others can still join while you play.
+            List single players or share a link. Teams of two are drawn at random.
           </ModeOption>
         </div>
-
-        <AnimatePresence initial={false}>
-          {signUps ? (
-            <motion.div
-              key="signup-settings"
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: "auto" }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={SPRING}
-              className="overflow-hidden"
-            >
-              <div className="grid gap-x-10 gap-y-10 pt-10 md:grid-cols-[minmax(0,1fr)_auto]">
-                <fieldset>
-                  <legend className="kicker mb-3">Sign-ups close</legend>
-                  <DeadlinePicker value={closesAt} onChange={setClosesAt} error={error("registration.closesAt")} />
-                </fieldset>
-                <fieldset>
-                  <legend className="kicker mb-3">Spots</legend>
-                  <SpotsStepper
-                    value={maxTeams}
-                    min={Math.max(MIN_TEAMS, teams.length)}
-                    max={MAX_TEAMS}
-                    onChange={setMaxTeams}
-                  />
-                  <p className="mt-3 t-small text-muted">
-                    {error("registration.maxTeams") ?? `Up to ${MAX_TEAMS} teams fit the grid.`}
-                  </p>
-                </fieldset>
-              </div>
-            </motion.div>
-          ) : null}
-        </AnimatePresence>
 
         <AnimatePresence initial={false} mode="popLayout">
           {draw ? (
@@ -357,7 +326,12 @@ export function CreateTournamentForm() {
                     >
                       <fieldset>
                         <legend className="kicker mb-3">Sign-ups close</legend>
-                        <DeadlinePicker value={closesAt} onChange={setClosesAt} error={error("registration.closesAt")} />
+                        <DeadlinePicker
+                          value={closesAt}
+                          onChange={setClosesAt}
+                          error={error("registration.closesAt")}
+                          noDeadline="Open until you draw the teams."
+                        />
                       </fieldset>
                       <fieldset>
                         <legend className="kicker mb-3">Spots</legend>
@@ -420,21 +394,25 @@ export function CreateTournamentForm() {
         </AnimatePresence>
 
         {!draw ? (
-          <div className={cn(signUps ? "mt-12" : "mt-8")}>
-            {signUps ? (
-              <div className="mb-2">
-                <p className="t-medium">Already know some teams?</p>
-                <p className="t-small text-muted">
-                  Add them now, optional. They take a spot each; everyone else signs up with the link.
-                </p>
-              </div>
-            ) : null}
+          <div className="mt-10">
+            <div className="mb-2">
+              <p className="t-medium">Who&apos;s playing?</p>
+              <p className="t-small text-muted">
+                {openToOthers
+                  ? "Add the teams you know. Empty rows are skipped, so you can leave it all to the link."
+                  : "Add every team that's playing. Only you can add teams later."}
+              </p>
+            </div>
             <ul>
               <AnimatePresence initial={false}>
                 {teams.map((team, i) => {
-                  const p1Error = error(`teams.${i}.members`) ?? error(`teams.${i}.members.0`);
-                  const p2Error = error(`teams.${i}.members.1`);
-                  const nameError = error(`teams.${i}.name`);
+                  // Errors point at the teams sent, which skip empty rows.
+                  const sent = filledIndex.get(team.key);
+                  const teamError = (path: string) => (sent === undefined ? undefined : error(`teams.${sent}.${path}`));
+                  const p1Error = teamError("members") ?? teamError("members.0");
+                  const p2Error = teamError("members.1");
+                  const nameError = teamError("name");
+                  const resolved = sent === undefined ? "" : resolvedNames[sent];
                   return (
                     <motion.li
                       key={team.key}
@@ -454,8 +432,8 @@ export function CreateTournamentForm() {
                         >
                           <Monogram
                             team={{
-                              name: resolvedNames[i],
-                              shortName: resolvedNames[i] ? shortNames[i] : String(i + 1),
+                              name: resolved,
+                              shortName: resolved && sent !== undefined ? shortNames[sent] : String(i + 1),
                               color: team.color,
                             }}
                             size="md"
@@ -468,12 +446,13 @@ export function CreateTournamentForm() {
                             placeholder="Name"
                             maxLength={40}
                             invalid={Boolean(p1Error)}
+                            autoFocus={team.key === focusKey}
                           />
                         </Field>
                         <button
                           type="button"
                           onClick={() => setTeams((all) => all.filter((t) => t.key !== team.key))}
-                          disabled={!signUps && teams.length <= MIN_TEAMS}
+                          disabled={!openToOthers && teams.length <= MIN_TEAMS}
                           className="order-none mt-3 inline-flex size-10 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface hover:text-fg disabled:opacity-25 md:order-last"
                           aria-label={`Remove team ${i + 1}`}
                         >
@@ -516,25 +495,88 @@ export function CreateTournamentForm() {
                 {teamsError}
               </p>
             ) : null}
-            <Button
-              variant="outline"
-              onClick={() => addTeams(1)}
-              disabled={teams.length >= teamLimit}
-              className="mt-6"
-            >
-              <Plus /> {signUps && teams.length === 0 ? "Add a team now" : "Add team"}
+            <Button variant="outline" onClick={addTeam} disabled={teams.length >= MAX_TEAMS} className="mt-6">
+              <Plus /> {teams.length === 0 ? "Add a team" : "Add team"}
             </Button>
-            {!signUps ? (
-              <Checkbox
+
+            <Checkbox
               checked={openToOthers}
-              onChange={setOpenToOthers}
-              title="Others can join while you play"
+              onChange={chooseLink}
+              title="Others can sign up with a link"
               className="mt-10"
             >
-              Share the link: a team that joins later plays everyone, and its matches slot into the queue. Close
-              sign-ups any time. Unticked, only you can add teams.
+              Share the link and teams sign themselves up, before or during play. A team that joins later plays
+              everyone, and its matches slot into the queue. Unticked, only you can add teams.
             </Checkbox>
-            ) : null}
+
+            <AnimatePresence initial={false}>
+              {openToOthers ? (
+                <motion.div
+                  key="signup-settings"
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: "auto" }}
+                  exit={{ opacity: 0, height: 0 }}
+                  transition={SPRING}
+                  className="overflow-hidden"
+                >
+                  <div className="grid gap-x-10 gap-y-10 pt-10 md:grid-cols-[minmax(0,1fr)_auto]">
+                    <fieldset>
+                      <legend className="kicker mb-3">Sign-ups close</legend>
+                      <DeadlinePicker value={closesAt} onChange={setClosesAt} error={error("registration.closesAt")} />
+                    </fieldset>
+                    <fieldset>
+                      <legend className="kicker mb-3">Spots</legend>
+                      <SpotsStepper
+                        value={maxTeams}
+                        min={Math.max(MIN_TEAMS, filled.length)}
+                        max={MAX_TEAMS}
+                        onChange={setSpots}
+                      />
+                      <p className="mt-3 t-small text-muted">
+                        {error("registration.maxTeams") ??
+                          (filled.length === 0
+                            ? `Up to ${MAX_TEAMS} teams fit the grid.`
+                            : spotsLeft > 0
+                              ? `${filled.length} added above, ${spotsLeft} left for sign-ups.`
+                              : maxTeams < MAX_TEAMS
+                                ? "The teams above fill every spot. Add one to let others in."
+                                : `The teams above fill all ${MAX_TEAMS} spots.`)}
+                      </p>
+                    </fieldset>
+                  </div>
+
+                  <AnimatePresence initial={false}>
+                    {canStart ? (
+                      <motion.div
+                        key="start-when"
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: "auto" }}
+                        exit={{ opacity: 0, height: 0 }}
+                        transition={SPRING}
+                        className="overflow-hidden"
+                      >
+                        <div className="pt-10">
+                          <Segmented
+                            label="When play starts"
+                            value={startWhen}
+                            onChange={setStartWhen}
+                            options={[
+                              { value: "now", label: "Start right away" },
+                              { value: "wait", label: "Wait for sign-ups" },
+                            ]}
+                          />
+                          <p className="mt-3 max-w-[56ch] t-small text-muted">
+                            {startWhen === "now"
+                              ? `The matches for your ${filled.length} teams are drawn now. Teams that sign up later slot into the queue.`
+                              : "Teams keep signing up first. You start the tournament from the scorekeeper page once everyone's in."}
+                          </p>
+                        </div>
+                      </motion.div>
+                    ) : null}
+                  </AnimatePresence>
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
           </div>
         ) : null}
       </Section>
@@ -562,18 +604,28 @@ export function CreateTournamentForm() {
           />
         </div>
         <p className="mt-6 t-regular text-muted">
-          {drawOpen
-            ? `Up to ${maxPlayers} players in ${drawTeamCount} teams`
-            : draw
-              ? `${drawNames.length} players in ${drawTeamCount} teams`
-              : signUps
-                ? `Up to ${maxTeams} teams`
-                : `${teams.length} teams`}{" "}
-          →{" "}
-          <span className="text-fg tabular">
-            {usesSignUpSettings ? "up to " : ""}
-            {total} matches
-          </span>
+          {drawOpen ? (
+            <>
+              Up to {maxPlayers} players in {drawTeamCount} teams → up to {matches(total)}
+            </>
+          ) : draw ? (
+            <>
+              {drawNames.length} players in {drawTeamCount} teams → {matches(total)}
+            </>
+          ) : !teamsStartNow ? (
+            <>
+              Up to {maxTeams} teams → up to {matches(total)}
+            </>
+          ) : openToOthers && spotsLeft > 0 ? (
+            <>
+              {filled.length} teams → {matches(total)} now, up to {matches(matchCount(maxTeams, legs))} with{" "}
+              {maxTeams} teams
+            </>
+          ) : (
+            <>
+              {filled.length} teams → {matches(total)}
+            </>
+          )}
           . 3 points per win, no draws.
         </p>
       </Section>
@@ -584,9 +636,11 @@ export function CreateTournamentForm() {
           hint={
             drawOpen
               ? "Only the scorekeeper needs it: to manage the list, draw the teams, revert edits and reopen results. Players never do."
-              : signUps
-              ? "Only the scorekeeper needs it: to manage sign-ups, start the tournament, revert edits and reopen results. Players never do."
-              : "Only the scorekeeper needs it, to revert edits and reopen results. Everyone can enter scores without it — the last one crowns the champions."
+              : !startsNow
+                ? "Only the scorekeeper needs it: to manage sign-ups, start the tournament, revert edits and reopen results. Players never do."
+                : linkOn
+                  ? "Only the scorekeeper needs it: to manage sign-ups, revert edits and reopen results. Everyone can enter scores without it — the last one crowns the champions."
+                  : "Only the scorekeeper needs it, to revert edits and reopen results. Everyone can enter scores without it — the last one crowns the champions."
           }
           error={error("pin")}
           className="max-w-xs"
@@ -623,9 +677,9 @@ export function CreateTournamentForm() {
               </>
             ) : draw ? (
               <>
-                Random teams · {drawNames.length} players → {drawTeamCount} teams · {total} matches
+                Random teams · {drawNames.length} players → {drawTeamCount} teams · {matchesText(total)}
               </>
-            ) : signUps ? (
+            ) : !teamsStartNow ? (
               <>
                 Sign-ups for up to {maxTeams} teams
                 {closesAt && !deadlinePast ? (
@@ -634,17 +688,25 @@ export function CreateTournamentForm() {
                     · close <DeadlineText iso={closesAt} />
                   </span>
                 ) : null}
-                {teams.length ? ` · ${teams.length} added` : ""}
+                {filled.length ? ` · ${filled.length} added` : ""}
+                {filled.length === 1 ? <span className="max-sm:hidden"> · add one more to start now</span> : null}
               </>
+            ) : !canStart ? (
+              <>Add two teams to start playing</>
             ) : (
               <>
-                {teams.length} teams · {total} matches · first to {targetScore}
-                {openToOthers ? <span className="max-sm:hidden"> · others can join</span> : null}
+                {filled.length} teams · {matchesText(total)} · first to {targetScore}
+                {openToOthers ? (
+                  <span className="max-sm:hidden">
+                    {" "}
+                    · {spotsLeft > 0 ? "others can join" : `all ${maxTeams} spots filled`}
+                  </span>
+                ) : null}
               </>
             )}
           </p>
           <Button type="submit" size="lg" disabled={pending} className="shrink-0 max-sm:flex-1">
-            {pending ? "Creating…" : usesSignUpSettings ? "Create & open sign-ups" : "Create & start playing"}
+            {pending ? "Creating…" : startsNow ? "Create & start playing" : "Create & open sign-ups"}
           </Button>
         </div>
       </div>
@@ -696,14 +758,12 @@ function ModeOption({
   onSelect,
   icon,
   title,
-  badge,
   children,
 }: {
   selected: boolean;
   onSelect: () => void;
   icon: ReactNode;
   title: string;
-  badge?: string;
   children: ReactNode;
 }) {
   return (
@@ -735,9 +795,6 @@ function ModeOption({
         <span className="flex flex-wrap items-center gap-2 t-large">
           <span className="text-muted">{icon}</span>
           {title}
-          {badge ? (
-            <span className="rounded-full bg-signal-green px-2 py-px t-small text-black">{badge}</span>
-          ) : null}
         </span>
         <span className="mt-1.5 block t-regular text-muted">{children}</span>
       </span>
@@ -768,7 +825,7 @@ function Section({
   );
 }
 
-function Segmented<T extends number>({
+function Segmented<T extends number | string>({
   label,
   value,
   onChange,

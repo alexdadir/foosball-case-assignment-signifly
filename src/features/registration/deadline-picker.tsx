@@ -17,12 +17,15 @@ export function DeadlinePicker({
   onChange,
   error,
   committed,
+  noDeadline = "Open until you close them.",
 }: {
   value: string | null;
   onChange: (value: string | null) => void;
   error?: string;
   /** The saved deadline. When it has passed, that's a fact ("closed"), not a mistake to flag. */
   committed?: string | null;
+  /** What "No deadline" means here: team sign-ups stay open during play; a random draw's close at the draw. */
+  noDeadline?: string;
 }) {
   // Presets depend on the viewer's clock and time zone, so they appear after hydration.
   const clock = useClientNow(15_000);
@@ -113,7 +116,7 @@ export function DeadlinePicker({
           : !isClient
             ? " "
             : value === null
-              ? "Open until you start the tournament."
+              ? noDeadline
               : past
                 ? "That time has passed. Pick one in the future."
                 : elapsed
