@@ -1,10 +1,8 @@
 "use client";
 
 import { motion } from "motion/react";
-import type { CSSProperties } from "react";
 import type { PodiumStep, StandingRow } from "@/domain";
 import { cn } from "@/ui/cn";
-import { Trophy } from "@/ui/icons";
 import { Monogram } from "@/ui/monogram";
 
 /** Seconds after the start when each step begins to rise: bronze, silver, then a pause for gold. */
@@ -106,8 +104,6 @@ function Column({
 
   return (
     <li className="relative flex min-w-0 flex-col items-center" aria-label={`${ordinal(rank, shared)}: ${names(rows)}`}>
-      {gold ? <Spotlight screen={screen} at={riseAt + LAND_AFTER} animate={animate} /> : null}
-
       {/* The team, dropping onto its step once the step is up. */}
       <motion.div
         className="relative flex w-full min-w-0 flex-col items-center px-1 text-center"
@@ -117,11 +113,6 @@ function Column({
         transition={{ delay: riseAt + LAND_AFTER, duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
         onAnimationComplete={onLand}
       >
-        {gold ? (
-          <span className={cn("text-signal-green", screen ? "mb-[1.2vh]" : "mb-2")}>
-            <Trophy size={screen ? "3.6rem" : "2.75rem"} strokeWidth={1} />
-          </span>
-        ) : null}
         <div className={cn("flex items-center justify-center", shared ? "-space-x-2" : "")}>
           {rows.map((r) => (
             <Monogram
@@ -156,8 +147,7 @@ function Column({
         style={{ height: `calc(var(--podium-h) * ${HEIGHT[place]})` }}
       >
         <motion.div
-          className={cn("podium-step absolute inset-0 rounded-t-xs", STEP_TONE[place], gold && "podium-step-gold")}
-          style={{ "--sheen-delay": `${riseAt + 0.9}s` } as CSSProperties}
+          className={cn("absolute inset-0 rounded-t-xs", STEP_TONE[place])}
           initial={animate ? { y: "101%" } : false}
           animate={{ y: 0 }}
           transition={{
@@ -189,25 +179,6 @@ function Column({
         </motion.div>
       </div>
     </li>
-  );
-}
-
-/** Slow rays and a green glow behind the champions. */
-function Spotlight({ screen, at, animate }: { screen: boolean; at: number; animate: boolean }) {
-  return (
-    <motion.div
-      aria-hidden="true"
-      className={cn(
-        "pointer-events-none absolute left-1/2 -z-10 -translate-x-1/2",
-        screen ? "-top-[14vh] size-[min(70vh,44rem)]" : "-top-16 size-[26rem] md:size-[32rem]",
-      )}
-      initial={animate ? { opacity: 0, scale: 0.6 } : false}
-      animate={{ opacity: 1, scale: 1 }}
-      transition={{ delay: at, duration: 1.4, ease: [0.22, 1, 0.36, 1] }}
-    >
-      <div className="podium-rays absolute inset-0" />
-      <div className="absolute inset-[18%] rounded-full bg-[radial-gradient(closest-side,rgb(152_254_0/0.28),transparent)]" />
-    </motion.div>
   );
 }
 

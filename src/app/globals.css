@@ -399,35 +399,6 @@
   }
 }
 
-/*
- * The finale podium. Soft rays turn slowly behind the champions, and a sheen
- * sweeps once across the gold step when it has risen.
- */
-.podium-rays {
-  border-radius: 9999px;
-  background: repeating-conic-gradient(from 0deg, rgb(255 255 255 / 0.07) 0deg 6deg, transparent 6deg 18deg);
-  mask-image: radial-gradient(closest-side, #000 25%, transparent 100%);
-  animation: podium-rays 60s linear infinite;
-}
-@keyframes podium-rays {
-  to {
-    rotate: 1turn;
-  }
-}
-.podium-step-gold::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 0.55) 50%, transparent 65%);
-  transform: translateX(-120%);
-  animation: podium-sheen 1.3s var(--ease-out-expo) var(--sheen-delay, 0s) both;
-}
-@keyframes podium-sheen {
-  to {
-    transform: translateX(120%);
-  }
-}
-
 /* A bar that fills over the current TV scene, so the room knows the view will change. */
 @keyframes scene-progress {
   from {

@@ -7,6 +7,7 @@ import { finalHighlights, membersLabel, podium, TEAM_COLORS, type Team } from "@
 import { launchConfetti, type Burst } from "@/ui/confetti";
 import { Monogram } from "@/ui/monogram";
 import { useIsClient } from "@/ui/use-is-client";
+import { ChampionsIllustration } from "./champions-illustration";
 import { Podium } from "./podium";
 
 const EASE_OUT_EXPO = [0.22, 1, 0.36, 1] as const;
@@ -58,11 +59,17 @@ export function FinaleStage({ view, highlightTeamId }: { view: TournamentView; h
           <p className="kicker mb-4 text-signal-green">
             {champions.length > 1 ? "Co-champions" : "Champions"} · {view.tournament.name}
           </p>
+          {/* The name gets the full width; the celebration sits beside the players and record below it. */}
           <h2 className="t-h2 md:t-h1 break-words">{champions.map((c) => c.team.name).join(" & ")}</h2>
-          <p className="mt-5 t-large text-white/65">{champions.map((c) => membersLabel(c.team)).join(" · ")}</p>
-          <p className="mt-1 t-large tabular">
-            {plural(first.won, "win")} · {plural(first.lost, "loss", "losses")} · {plural(first.points, "point")}
-          </p>
+          <div className="mt-4 flex items-end justify-between gap-6">
+            <div className="min-w-0 pb-1">
+              <p className="t-large text-white/65">{champions.map((c) => membersLabel(c.team)).join(" · ")}</p>
+              <p className="mt-1 t-large tabular">
+                {plural(first.won, "win")} · {plural(first.lost, "loss", "losses")} · {plural(first.points, "point")}
+              </p>
+            </div>
+            <ChampionsIllustration sizes="(min-width: 48rem) 8.5rem, 6rem" className="h-28 shrink-0 md:h-40" />
+          </div>
         </div>
 
         <div

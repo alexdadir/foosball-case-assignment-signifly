@@ -7,6 +7,7 @@ import { finalHighlights, membersLabel, podium, TEAM_COLORS, type PodiumStep, ty
 import { cn } from "@/ui/cn";
 import { launchFireworks, type Fireworks } from "@/ui/fireworks";
 import { Monogram } from "@/ui/monogram";
+import { ChampionsIllustration } from "../finale/champions-illustration";
 import { CHAMPIONS_LAND_AT, ordinal, Podium } from "../finale/podium";
 
 const EASE_OUT_EXPO = [0.22, 1, 0.36, 1] as const;
@@ -159,6 +160,16 @@ export function PodiumScene({ view, fireworks }: { view: TournamentView; firewor
             </p>
           </Reveal>
         </div>
+
+        {/* The celebration fills the room between the name and the numbers; it fades in, no bounce. */}
+        <motion.div
+          className="flex min-h-0 flex-1 items-center py-[2vh]"
+          initial={reduce ? false : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ delay: headlineAt + 0.8, duration: 0.9, ease: EASE_OUT_EXPO }}
+        >
+          <ChampionsIllustration sizes="32vh" className="h-full max-h-[32vh]" />
+        </motion.div>
 
         <dl className="grid grid-cols-3 gap-x-[1.5vw]">
           <Fact at={headlineAt + 1} reduce={reduce} label="Goals scored">
