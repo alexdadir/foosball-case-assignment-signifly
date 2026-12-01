@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import type { TournamentSummary } from "@/domain";
 import { SiteHeader } from "@/features/chrome/site-header";
-import { TournamentRow } from "@/features/tournaments/tournament-row";
+import { FinishedTournamentRow, TournamentRow } from "@/features/tournaments/tournament-row";
 import { container } from "@/server/container";
 import { ButtonLink } from "@/ui/button";
+import { cn } from "@/ui/cn";
 import { Plus } from "@/ui/icons";
 
 export const metadata: Metadata = { title: "Tournaments" };
@@ -14,11 +16,8 @@ export default function TournamentsPage() {
     <>
       <SiteHeader />
       <main className="container-site pb-24">
-        <div className="flex flex-wrap items-end justify-between gap-6 pt-8 pb-10 md:pt-16 md:pb-14">
-          <div>
-            <p className="kicker mb-3">All tournaments</p>
-            <h1 className="t-h3">Sign-ups, live and finished</h1>
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-6 pt-8 pb-10 md:pt-16 md:pb-16">
+          <h1 className="kicker">All tournaments</h1>
           <ButtonLink href="/t/new">
             <Plus /> New tournament
           </ButtonLink>
@@ -42,12 +41,77 @@ async function TournamentList() {
       </div>
     );
   }
+  const live = summaries.filter((s) => s.status === "active");
+  const signUps = summaries.filter((s) => s.status === "registration");
+  const finished = summaries.filter((s) => s.status === "finished");
   return (
-    <ul>
-      {summaries.map((summary, i) => (
-        <TournamentRow key={summary.slug} summary={summary} index={i} />
-      ))}
-    </ul>
+    <div className="flex flex-col gap-16 md:gap-28">
+      <ListSection title="Live now" summaries={live} dot="bg-dot-green" />
+      <ListSection title="Open for sign-ups" summaries={signUps} dot="bg-dot-yellow" offset={live.length} />
+      {finished.length > 0 ? (
+        <section aria-labelledby="list-finished">
+          <SectionHeading id="list-finished" title="Finished" count={finished.length} muted />
+          <ul>
+            {finished.map((summary, i) => (
+              <FinishedTournamentRow key={summary.slug} summary={summary} index={live.length + signUps.length + i} />
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
+function ListSection({
+  title,
+  summaries,
+  dot,
+  offset = 0,
+}: {
+  title: string;
+  summaries: TournamentSummary[];
+  dot: string;
+  offset?: number;
+}) {
+  if (summaries.length === 0) return null;
+  const id = `list-${title.toLowerCase().replace(/\W+/g, "-")}`;
+  return (
+    <section aria-labelledby={id}>
+      <SectionHeading id={id} title={title} count={summaries.length} dot={dot} />
+      <ul>
+        {summaries.map((summary, i) => (
+          <TournamentRow key={summary.slug} summary={summary} index={offset + i} showStatus={false} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Section title — the largest type on the page, one clear step above the tournament names. */
+function SectionHeading({
+  id,
+  title,
+  count,
+  dot,
+  muted = false,
+}: {
+  id: string;
+  title: string;
+  count: number;
+  dot?: string;
+  muted?: boolean;
+}) {
+  return (
+    <h2 id={id} className={cn("mb-4 flex items-baseline gap-3 t-h3 md:mb-6 md:t-h4", muted && "text-muted")}>
+      {dot ? (
+        <span
+          className={cn("size-2.5 shrink-0 -translate-y-1 rounded-full md:size-3.5 md:-translate-y-2", dot)}
+          aria-hidden="true"
+        />
+      ) : null}
+      {title}
+      <span className="t-large text-muted tabular-nums md:t-xl">{count}</span>
+    </h2>
   );
 }
 
