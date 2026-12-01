@@ -3,10 +3,13 @@ import { AppError } from "../errors";
 import type {
   NewTournament,
   PhaseChange,
+  PlayerAddition,
+  PlayerRemoval,
   RegistrationUpdate,
   ResultChange,
   StatusChange,
   TeamAddition,
+  TeamDraw,
   TeamRemoval,
   TeamRename,
   TeamUpdate,
@@ -33,12 +36,11 @@ export class MemoryTournamentRepository implements TournamentRepository {
   constructor(private readonly rows: MemoryStore = new Map()) {}
 
   async list() {
-    return [...this.rows.values()].map((r) => structuredClone(r.snapshot));
+    return [...this.rows.keys()].map((slug) => structuredClone(this.require(slug).snapshot));
   }
 
   async findBySlug(slug: string) {
-    const row = this.rows.get(slug);
-    return row ? structuredClone(row.snapshot) : null;
+    return this.rows.has(slug) ? structuredClone(this.require(slug).snapshot) : null;
   }
 
   async slugExists(slug: string) {
@@ -146,6 +148,32 @@ export class MemoryTournamentRepository implements TournamentRepository {
     return this.commit(row, change.audit);
   }
 
+  async addPlayers(change: PlayerAddition) {
+    const row = this.requireVersion(change.slug, change.expectedVersion);
+    row.snapshot.players.push(...structuredClone(change.players));
+    if (change.registration) row.snapshot.tournament.registration = structuredClone(change.registration);
+    row.audit.push(...structuredClone(change.audit));
+    return this.commit(row);
+  }
+
+  async removePlayer(change: PlayerRemoval) {
+    const row = this.requireVersion(change.slug, change.expectedVersion);
+    const before = row.snapshot.players.length;
+    row.snapshot.players = row.snapshot.players.filter((p) => p.id !== change.playerId);
+    if (row.snapshot.players.length === before) throw new AppError("not_found", "That player isn't signed up (any more).");
+    return this.commit(row, change.audit);
+  }
+
+  async drawTeams(change: TeamDraw) {
+    const row = this.requireVersion(change.slug, change.expectedVersion);
+    row.snapshot.tournament.status = "active";
+    row.snapshot.tournament.registration = null;
+    row.snapshot.teams = structuredClone(change.teams);
+    row.snapshot.matches = structuredClone(change.matches);
+    row.snapshot.players = [];
+    return this.commit(row, change.audit);
+  }
+
   async history(slug: string) {
     const row = this.require(slug);
     return structuredClone([...row.audit].reverse());
@@ -154,6 +182,8 @@ export class MemoryTournamentRepository implements TournamentRepository {
   private require(slug: string) {
     const row = this.rows.get(slug);
     if (!row) throw new AppError("not_found", "Tournament not found.");
+    // A store kept across a hot reload may predate the draw list.
+    row.snapshot.players ??= [];
     return row;
   }
 
@@ -172,6 +202,6 @@ export class MemoryTournamentRepository implements TournamentRepository {
   }
 }
 
-function toRow({ tournament, teams, matches, pinHash, audit = [] }: NewTournament): Row {
-  return { snapshot: structuredClone({ tournament, teams, matches }), pinHash, audit: structuredClone(audit) };
+function toRow({ tournament, teams, matches, players = [], pinHash, audit = [] }: NewTournament): Row {
+  return { snapshot: structuredClone({ tournament, teams, matches, players }), pinHash, audit: structuredClone(audit) };
 }

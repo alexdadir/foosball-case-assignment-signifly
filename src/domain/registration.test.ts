@@ -17,7 +17,7 @@ const teams: Team[] = [
 ];
 
 describe("signUpState", () => {
-  const open = { status: "registration" as const, registration: { closesAt: "2026-12-04T11:00:00Z", maxTeams: 4 } };
+  const open = { status: "registration" as const, registration: { closesAt: "2026-12-04T11:00:00Z", maxTeams: 4, entry: "teams" as const } };
 
   it("is open with spots left before the deadline", () => {
     expect(signUpState(open, 2, now)).toEqual({ open: true, spotsLeft: 2, closesAt: "2026-12-04T11:00:00Z" });
@@ -32,7 +32,7 @@ describe("signUpState", () => {
   });
 
   it("stays open without a deadline while the tournament is played, until it finishes", () => {
-    const noDeadline = { status: "registration" as const, registration: { closesAt: null, maxTeams: 8 } };
+    const noDeadline = { status: "registration" as const, registration: { closesAt: null, maxTeams: 8, entry: "teams" as const } };
     expect(signUpState(noDeadline, 0, now)).toMatchObject({ open: true, spotsLeft: 8 });
     expect(signUpState({ ...noDeadline, status: "active" }, 3, now)).toMatchObject({ open: true, spotsLeft: 5 });
     expect(signUpState({ ...noDeadline, status: "finished" }, 3, now)).toEqual({ open: false, reason: "finished" });

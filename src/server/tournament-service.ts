@@ -4,6 +4,7 @@ import type {
   ClearResultInput,
   CreateTournamentInput,
   DeleteTournamentInput,
+  DrawTeamsInput,
   RecordResultInput,
   RemoveTeamInput,
   RenameTeamInput,
@@ -13,6 +14,14 @@ import type {
 import {
   addLateFixtures,
   computeStandings,
+  drawProblem,
+  drawsTeams,
+  entrantCount,
+  findSignedUpPlayer,
+  MAX_PLAYERS,
+  PLAYERS_PER_TEAM,
+  signUpCapacity,
+  teamsFromDraw,
   formatRemovalAudit,
   generateFixtures,
   isPast,
@@ -34,6 +43,7 @@ import {
   validateScore,
   type AuditEvent,
   type Match,
+  type Player,
   type Registration,
   type SignUpClosedReason,
   type Team,
@@ -62,6 +72,13 @@ const CLOSED_MESSAGES: Record<SignUpClosedReason, string> = {
   closed: "This tournament isn't taking sign-ups. Ask the scorekeeper to add your team.",
   deadline: "Sign-ups have closed. The scorekeeper can still add a late team.",
   full: "Every spot is taken. If a team drops out, a spot opens up again.",
+};
+
+const PLAYER_CLOSED_MESSAGES: Record<SignUpClosedReason, string> = {
+  finished: CLOSED_MESSAGES.finished,
+  closed: "The teams have been drawn. Ask the scorekeeper if you'd still like to play.",
+  deadline: "Sign-ups have closed. The scorekeeper can still add you before the draw.",
+  full: "Every spot is taken. If someone drops out, a spot opens up again.",
 };
 
 export type ServiceDeps = {
@@ -123,6 +140,17 @@ export function createTournamentService({ repo, publisher, now = () => new Date(
     if (snapshot.tournament.status !== "registration") {
       throw new AppError("locked", "The tournament has started. Ask the scorekeeper to change or remove a team.");
     }
+  }
+
+  /** Random-draw sign-ups: players join on their own until the scorekeeper draws the teams. */
+  function requireDrawSignUps(snapshot: TournamentSnapshot) {
+    if (drawsTeams(snapshot.tournament)) return;
+    throw new AppError(
+      "locked",
+      snapshot.tournament.status === "registration"
+        ? "This tournament takes whole teams. Sign up with a teammate instead."
+        : PLAYER_CLOSED_MESSAGES[snapshot.tournament.status === "finished" ? "finished" : "closed"],
+    );
   }
 
   function requireNotFinished(snapshot: TournamentSnapshot) {
@@ -421,6 +449,10 @@ export function createTournamentService({ repo, publisher, now = () => new Date(
       }
       const startNow = input.startNow ?? !registration;
       const slug = await uniqueSlug(input.name);
+      const players: Player[] =
+        registration?.entry === "players"
+          ? (input.players ?? []).map((name, i) => ({ id: newId(), name: name.trim(), seed: i + 1 }))
+          : [];
       // Teams without a name go by their players' names ("Alex & Signe").
       const names = resolveTeamNames(input.teams);
       const shortNames = uniqueShortNames(names);
@@ -447,6 +479,7 @@ export function createTournamentService({ repo, publisher, now = () => new Date(
         pinHash: hashPin(input.pin),
         teams,
         matches: startNow ? drawFixtures(teams, input.format.legs) : [],
+        players,
       });
     },
 
@@ -469,6 +502,9 @@ export function createTournamentService({ repo, publisher, now = () => new Date(
         const snapshot = await getSnapshot(slug);
         const { tournament, teams } = snapshot;
         requireNotFinished(snapshot);
+        if (drawsTeams(tournament)) {
+          throw new AppError("locked", "Teams for this tournament are drawn at random. Sign up as a player instead.");
+        }
         if (byScorekeeper) {
           if (teams.length >= MAX_TEAMS) {
             throw new AppError("validation", `${MAX_TEAMS} teams is the most a tournament can have.`);
@@ -555,14 +591,16 @@ export function createTournamentService({ repo, publisher, now = () => new Date(
       return retryOnConflict(async () => {
         const snapshot = await getSnapshot(slug);
         requireNotFinished(snapshot);
-        const registration = normalizeRegistration(input);
-        const teamCount = snapshot.teams.length;
-        if (registration.maxTeams < teamCount) {
-          throw new AppError("validation", `${teamCount} teams are already in. Remove one first.`, {
+        const current = snapshot.tournament.registration;
+        // Who signs up is settled when the tournament is created.
+        const registration = normalizeRegistration({ ...input, entry: current?.entry });
+        const entrants = entrantCount(snapshot);
+        if (signUpCapacity(registration) < entrants) {
+          const unit = registration.entry === "players" ? "players" : "teams";
+          throw new AppError("validation", `${entrants} ${unit} are already in. Remove one first.`, {
             field: "maxTeams",
           });
         }
-        const current = snapshot.tournament.registration;
         if (current?.closesAt === registration.closesAt && current?.maxTeams === registration.maxTeams) {
           return snapshot;
         }
@@ -574,6 +612,145 @@ export function createTournamentService({ repo, publisher, now = () => new Date(
         await broadcast(updated);
         return updated;
       });
+    },
+
+    /**
+     * Join the list for a random draw. A player signs themselves up while
+     * sign-ups are open; the scorekeeper can add several names at once, also
+     * after the deadline, and the spots grow to fit. A name can only be on
+     * the list once. Retried on a concurrent change so a busy minute never
+     * loses a sign-up.
+     */
+    async registerPlayers(
+      slug: string,
+      names: string[],
+      ctx: RequestContext,
+      { byScorekeeper = false }: { byScorekeeper?: boolean } = {},
+    ): Promise<{ snapshot: TournamentSnapshot; players: Player[] }> {
+      return retryOnConflict(async () => {
+        const snapshot = await getSnapshot(slug);
+        requireDrawSignUps(snapshot);
+        const { tournament, players: listed } = snapshot;
+        const total = listed.length + names.length;
+        if (byScorekeeper) {
+          if (total > MAX_PLAYERS) {
+            throw new AppError(
+              "validation",
+              `${MAX_PLAYERS} players is the most a draw can take (${MAX_TEAMS} teams). ${MAX_PLAYERS - listed.length} more fit.`,
+              { field: "names" },
+            );
+          }
+        } else {
+          if (names.length !== 1) throw new AppError("validation", "Sign up one player at a time.");
+          const state = signUpState(tournament, listed.length, now());
+          if (!state.open) throw new AppError("locked", PLAYER_CLOSED_MESSAGES[state.reason]);
+        }
+        names.forEach((name, index) => {
+          const taken = findSignedUpPlayer(listed, name);
+          if (taken) {
+            throw new AppError("validation", `${taken.name} is already signed up.`, { field: `names.${index}` });
+          }
+        });
+
+        const start = listed.reduce((max, p) => Math.max(max, p.seed), 0);
+        const added = names.map<Player>((name, i) => ({ id: newId(), name: name.trim(), seed: start + i + 1 }));
+        const settings = signUpSettings(tournament);
+        const neededTeams = Math.ceil(total / PLAYERS_PER_TEAM);
+        const updated = await repo.addPlayers({
+          slug,
+          expectedVersion: tournament.version,
+          players: added,
+          audit: added.map((p) =>
+            audit(
+              snapshot,
+              {
+                type: "joined",
+                matchId: null,
+                before: null,
+                after: null,
+                reason: p.name,
+                actor: byScorekeeper ? SCOREKEEPER : p.name,
+              },
+              ctx,
+            ),
+          ),
+          registration:
+            settings && neededTeams > settings.maxTeams ? { ...settings, maxTeams: neededTeams } : undefined,
+        });
+        await broadcast(updated);
+        return { snapshot: updated, players: added };
+      });
+    },
+
+    /** Take a player off the draw list; their spot opens up again. Authorized by the route. */
+    async withdrawPlayer(
+      slug: string,
+      playerId: string,
+      ctx: RequestContext,
+      { actor }: { actor: string | null },
+    ): Promise<TournamentSnapshot> {
+      return retryOnConflict(async () => {
+        const snapshot = await getSnapshot(slug);
+        requireDrawSignUps(snapshot);
+        const player = snapshot.players.find((p) => p.id === playerId);
+        if (!player) throw new AppError("not_found", "That player isn't signed up (any more).");
+        const updated = await repo.removePlayer({
+          slug,
+          expectedVersion: snapshot.tournament.version,
+          playerId,
+          audit: audit(
+            snapshot,
+            { type: "left", matchId: null, before: null, after: null, reason: player.name, actor: actor ?? player.name },
+            ctx,
+          ),
+        });
+        await broadcast(updated);
+        return updated;
+      });
+    },
+
+    /**
+     * Lock in the random teams and start (scorekeeper only). The shuffle is
+     * the scorekeeper's, previewed on their screen; this checks it splits
+     * exactly the list they saw into pairs (and one solo player when the
+     * count is odd), then creates the teams, draws the fixtures, clears the
+     * list and closes sign-ups in one write. Never retried: a list that
+     * changed under the scorekeeper means they should look again.
+     */
+    async drawTeams(slug: string, input: DrawTeamsInput, ctx: RequestContext): Promise<TournamentSnapshot> {
+      const snapshot = await getSnapshot(slug);
+      requireDrawSignUps(snapshot);
+      if (snapshot.tournament.version !== input.expectedVersion) {
+        throw new AppError("conflict", "Someone just signed up or left. Have a look, then draw again.");
+      }
+      const problem = drawProblem(input.teams, snapshot.players.map((p) => p.id));
+      if (problem) throw new AppError("validation", problem);
+
+      const byId = new Map(snapshot.players.map((p) => [p.id, p]));
+      const teams = teamsFromDraw(
+        input.teams.map((group) => group.map((id) => byId.get(id)!)),
+        newId,
+      );
+      const updated = await repo.drawTeams({
+        slug,
+        expectedVersion: input.expectedVersion,
+        teams,
+        matches: drawFixtures(teams, snapshot.tournament.format.legs),
+        audit: audit(
+          snapshot,
+          {
+            type: "drawn",
+            matchId: null,
+            before: null,
+            after: null,
+            reason: `${snapshot.players.length} players → ${teams.length} teams`,
+            actor: input.actor,
+          },
+          ctx,
+        ),
+      });
+      await broadcast(updated);
+      return updated;
     },
 
     async checkPin(slug: string, pin: string): Promise<boolean> {
@@ -614,6 +791,9 @@ export function createTournamentService({ repo, publisher, now = () => new Date(
     const base = { slug: tournament.slug, expectedVersion: tournament.version };
 
     if (tournament.status === "registration" && input.status === "active") {
+      if (drawsTeams(tournament)) {
+        throw new AppError("validation", "Draw the teams to start: everyone signed up on their own.");
+      }
       if (teams.length < MIN_TEAMS) {
         throw new AppError("validation", "You need at least two teams to start the tournament.");
       }
@@ -658,11 +838,15 @@ async function retryOnConflict<T>(attempt: () => Promise<T>, tries = 4): Promise
 }
 
 function normalizeRegistration(input: SignUpSettingsInput): Registration {
-  return { closesAt: input.closesAt ? new Date(input.closesAt).toISOString() : null, maxTeams: input.maxTeams };
+  return {
+    closesAt: input.closesAt ? new Date(input.closesAt).toISOString() : null,
+    maxTeams: input.maxTeams,
+    entry: input.entry ?? "teams",
+  };
 }
 
 export function toSummary(snapshot: TournamentSnapshot): TournamentSummary {
-  const { tournament, teams, matches } = snapshot;
+  const { tournament, teams, matches, players } = snapshot;
   const { played, total } = progress(matches);
   const leader = played > 0 ? computeStandings(teams, matches, tournament.format)[0]?.team : null;
   const lastPlayed = matches
@@ -679,6 +863,7 @@ export function toSummary(snapshot: TournamentSnapshot): TournamentSummary {
     total,
     leader: leader ? { name: leader.name, shortName: leader.shortName, color: leader.color } : null,
     registration: tournament.registration,
+    playerCount: players.length,
     updatedAt: lastPlayed ?? tournament.createdAt,
   };
 }

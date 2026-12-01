@@ -48,7 +48,7 @@ import { OnTheTable } from "./on-the-table";
 import { ShareSheet } from "./share-sheet";
 import { TournamentDeletedView } from "./tournament-deleted-view";
 
-const NO_SESSION: SessionInfo = { isAdmin: false, teamIds: [] };
+const NO_SESSION: SessionInfo = { isAdmin: false, teamIds: [], playerIds: [] };
 
 type MobileTab = "standings" | "matches" | "grid" | "teams" | "activity";
 type DesktopTab = "matches" | "teams" | "activity";

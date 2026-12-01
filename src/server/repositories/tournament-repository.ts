@@ -3,6 +3,7 @@ import type {
   MatchResult,
   Team,
   Match,
+  Player,
   Registration,
   Tournament,
   TournamentSnapshot,
@@ -14,6 +15,8 @@ export type NewTournament = {
   pinHash: string;
   teams: Team[];
   matches: Match[];
+  /** Players already on the list for a random draw. */
+  players?: Player[];
   audit?: AuditEvent[];
 };
 
@@ -81,6 +84,29 @@ export type PhaseChange = {
   audit: AuditEvent;
 };
 
+/** Players join the list for a random draw: one, or several typed in by the scorekeeper. One audit event each. */
+export type PlayerAddition = {
+  slug: string;
+  expectedVersion: number;
+  players: Player[];
+  audit: AuditEvent[];
+  /** When the scorekeeper adds players past the last spot, the spots grow with them. */
+  registration?: Registration;
+};
+export type PlayerRemoval = { slug: string; expectedVersion: number; playerId: string; audit: AuditEvent };
+
+/**
+ * The draw: in one write, the players become teams, the fixtures are drawn,
+ * the list is cleared, sign-ups close and the tournament starts.
+ */
+export type TeamDraw = {
+  slug: string;
+  expectedVersion: number;
+  teams: Team[];
+  matches: Match[];
+  audit: AuditEvent;
+};
+
 /**
  * Storage port. The use-cases only talk to this interface, so storage can be
  * swapped (in-memory for local/zero-config, Postgres in production, or an
@@ -112,5 +138,11 @@ export interface TournamentRepository {
   updateRegistration(change: RegistrationUpdate): Promise<TournamentSnapshot>;
   /** Throws `AppError("conflict")` when `expectedVersion` is stale. */
   changePhase(change: PhaseChange): Promise<TournamentSnapshot>;
+  /** Throws `AppError("conflict")` when `expectedVersion` is stale. */
+  addPlayers(change: PlayerAddition): Promise<TournamentSnapshot>;
+  /** Throws `AppError("conflict")` when `expectedVersion` is stale. */
+  removePlayer(change: PlayerRemoval): Promise<TournamentSnapshot>;
+  /** Throws `AppError("conflict")` when `expectedVersion` is stale. */
+  drawTeams(change: TeamDraw): Promise<TournamentSnapshot>;
   history(slug: string): Promise<AuditEvent[]>;
 }

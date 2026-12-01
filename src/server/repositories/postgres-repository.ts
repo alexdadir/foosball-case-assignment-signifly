@@ -4,6 +4,7 @@ import type {
   AuditEvent,
   Match,
   MatchResult,
+  Player,
   Registration,
   Team,
   TeamColor,
@@ -15,10 +16,13 @@ import { AppError } from "../errors";
 import type {
   NewTournament,
   PhaseChange,
+  PlayerAddition,
+  PlayerRemoval,
   RegistrationUpdate,
   ResultChange,
   StatusChange,
   TeamAddition,
+  TeamDraw,
   TeamRemoval,
   TeamRename,
   TeamUpdate,
@@ -28,7 +32,7 @@ import type {
 
 type Db = PostgresJsDatabase<typeof schema>;
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
-const { tournaments, teams, matches, auditEvents } = schema;
+const { tournaments, teams, matches, players, auditEvents } = schema;
 
 /** Production storage: Postgres (Supabase) via Drizzle. */
 export class PostgresTournamentRepository implements TournamentRepository {
@@ -38,15 +42,17 @@ export class PostgresTournamentRepository implements TournamentRepository {
     const rows = await this.db.select().from(tournaments).orderBy(desc(tournaments.createdAt));
     if (rows.length === 0) return [];
     const ids = rows.map((r) => r.id);
-    const [teamRows, matchRows] = await Promise.all([
+    const [teamRows, matchRows, playerRows] = await Promise.all([
       this.db.select().from(teams).where(inArray(teams.tournamentId, ids)).orderBy(asc(teams.seed)),
       this.db.select().from(matches).where(inArray(matches.tournamentId, ids)).orderBy(asc(matches.order)),
+      this.db.select().from(players).where(inArray(players.tournamentId, ids)).orderBy(asc(players.seed)),
     ]);
     return rows.map((row) =>
       toSnapshot(
         row,
         teamRows.filter((t) => t.tournamentId === row.id),
         matchRows.filter((m) => m.tournamentId === row.id),
+        playerRows.filter((p) => p.tournamentId === row.id),
       ),
     );
   }
@@ -54,11 +60,12 @@ export class PostgresTournamentRepository implements TournamentRepository {
   async findBySlug(slug: string) {
     const [row] = await this.db.select().from(tournaments).where(eq(tournaments.slug, slug)).limit(1);
     if (!row) return null;
-    const [teamRows, matchRows] = await Promise.all([
+    const [teamRows, matchRows, playerRows] = await Promise.all([
       this.db.select().from(teams).where(eq(teams.tournamentId, row.id)).orderBy(asc(teams.seed)),
       this.db.select().from(matches).where(eq(matches.tournamentId, row.id)).orderBy(asc(matches.order)),
+      this.db.select().from(players).where(eq(players.tournamentId, row.id)).orderBy(asc(players.seed)),
     ]);
-    return toSnapshot(row, teamRows, matchRows);
+    return toSnapshot(row, teamRows, matchRows, playerRows);
   }
 
   async slugExists(slug: string) {
@@ -79,7 +86,14 @@ export class PostgresTournamentRepository implements TournamentRepository {
     return row?.pinHash ?? null;
   }
 
-  async create({ tournament, pinHash, teams: teamList, matches: matchList, audit = [] }: NewTournament) {
+  async create({
+    tournament,
+    pinHash,
+    teams: teamList,
+    matches: matchList,
+    players: playerList = [],
+    audit = [],
+  }: NewTournament) {
     await this.db.transaction(async (tx) => {
       await tx.insert(tournaments).values({
         id: tournament.id,
@@ -97,6 +111,9 @@ export class PostgresTournamentRepository implements TournamentRepository {
       // A tournament that opens sign-ups may start with no teams and no fixtures.
       if (teamList.length) await tx.insert(teams).values(teamList.map((t) => ({ ...t, tournamentId: tournament.id })));
       if (matchList.length) await tx.insert(matches).values(matchList.map((m) => toMatchRow(m, tournament.id)));
+      if (playerList.length) {
+        await tx.insert(players).values(playerList.map((p) => ({ ...p, tournamentId: tournament.id })));
+      }
       if (audit.length) await tx.insert(auditEvents).values(audit.map(toAuditRow));
     });
     return (await this.findBySlug(tournament.slug))!;
@@ -273,6 +290,47 @@ export class PostgresTournamentRepository implements TournamentRepository {
     return (await this.findBySlug(slug))!;
   }
 
+  async addPlayers({ slug, expectedVersion, players: playerList, audit, registration }: PlayerAddition) {
+    await this.db.transaction(async (tx) => {
+      const tournamentId = await this.claimVersion(
+        tx,
+        slug,
+        expectedVersion,
+        registration ? registrationColumns(registration) : {},
+      );
+      await tx.insert(players).values(playerList.map((p) => ({ ...p, tournamentId })));
+      await tx.insert(auditEvents).values(audit.map(toAuditRow));
+    });
+    return (await this.findBySlug(slug))!;
+  }
+
+  async removePlayer({ slug, expectedVersion, playerId, audit }: PlayerRemoval) {
+    await this.db.transaction(async (tx) => {
+      const tournamentId = await this.claimVersion(tx, slug, expectedVersion);
+      const removed = await tx
+        .delete(players)
+        .where(and(eq(players.id, playerId), eq(players.tournamentId, tournamentId)))
+        .returning({ id: players.id });
+      if (removed.length === 0) throw new AppError("not_found", "That player isn't signed up (any more).");
+      await tx.insert(auditEvents).values(toAuditRow(audit));
+    });
+    return (await this.findBySlug(slug))!;
+  }
+
+  async drawTeams({ slug, expectedVersion, teams: teamList, matches: matchList, audit }: TeamDraw) {
+    await this.db.transaction(async (tx) => {
+      const tournamentId = await this.claimVersion(tx, slug, expectedVersion, {
+        status: "active",
+        ...registrationColumns(null),
+      });
+      await tx.delete(players).where(eq(players.tournamentId, tournamentId));
+      await tx.insert(teams).values(teamList.map((t) => ({ ...t, tournamentId })));
+      if (matchList.length) await tx.insert(matches).values(matchList.map((m) => toMatchRow(m, tournamentId)));
+      await tx.insert(auditEvents).values(toAuditRow(audit));
+    });
+    return (await this.findBySlug(slug))!;
+  }
+
   async history(slug: string) {
     const tournamentId = await this.requireId(this.db, slug);
     const rows = await this.db
@@ -332,6 +390,7 @@ function registrationColumns(registration: Registration | null) {
   return {
     registrationMaxTeams: registration?.maxTeams ?? null,
     registrationClosesAt: registration?.closesAt ? new Date(registration.closesAt) : null,
+    registrationEntry: registration?.entry ?? "teams",
   };
 }
 
@@ -371,6 +430,7 @@ function toSnapshot(
   row: typeof tournaments.$inferSelect,
   teamRows: Array<typeof teams.$inferSelect>,
   matchRows: Array<typeof matches.$inferSelect>,
+  playerRows: Array<typeof players.$inferSelect>,
 ): TournamentSnapshot {
   const tournament: Tournament = {
     id: row.id,
@@ -385,7 +445,11 @@ function toSnapshot(
     registration:
       row.registrationMaxTeams === null
         ? null
-        : { maxTeams: row.registrationMaxTeams, closesAt: row.registrationClosesAt?.toISOString() ?? null },
+        : {
+            maxTeams: row.registrationMaxTeams,
+            closesAt: row.registrationClosesAt?.toISOString() ?? null,
+            entry: row.registrationEntry,
+          },
     createdAt: row.createdAt.toISOString(),
     version: row.version,
   };
@@ -413,5 +477,6 @@ function toSnapshot(
           ? { homeScore: m.homeScore, awayScore: m.awayScore, playedAt: m.playedAt.toISOString() }
           : null,
     })),
+    players: playerRows.map<Player>((p) => ({ id: p.id, name: p.name, seed: p.seed })),
   };
 }

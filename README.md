@@ -33,8 +33,10 @@ Open http://localhost:3000. No setup is needed: without a database the app runs 
 | `/t/winter-cup-2026/join` | **Sign-ups open**: 5 of 8 teams in, closing in a few days. Sign your own team up |
 | `/t/winter-cup-2026/admin` | The scorekeeper's sign-up console (PIN `1234`): share link, deadline, spots, start |
 | `/t/winter-cup-2026/screen` | The TV during sign-ups: a big QR code, spots left, and a banner per new team |
+| `/t/lunch-shuffle/join` | **Random teams**: 7 players signed up on their own. Add your name to the list |
+| `/t/lunch-shuffle/admin` | The draw console (PIN `1234`): watch the list fill up, then *Draw teams*, shuffle and lock in |
 | `/tournaments` | Every tournament: open for sign-ups, live and finished (also one tap away from the tournament name) |
-| `/t/new` | Create a tournament: let players sign up through a link, or enter 2–8 teams yourself |
+| `/t/new` | Create a tournament: let teams sign up through a link, draw random teams, or enter 2–8 teams yourself |
 
 **The demo moment:** put `/screen` on a big display. On your phone, scan the QR code, pick your name and enter a score. On the TV:
 - a banner announces the result,
@@ -88,6 +90,16 @@ Typing in every team is the scorekeeper's least favourite job, and the names are
 - **The scorekeeper keeps the final say:** add, edit or remove any team, and start the tournament when everyone's in. That draws the fixtures, and every open sign-up page and TV **turns into the scoreboard by itself**, with your team already picked in "Who are you?".
 - **Changed your mind?** Go back to sign-ups until the first score is entered. A tournament created with all its teams can open sign-ups the same way.
 - **Mix and match:** add the teams you already know when you create the tournament, and let the rest sign up.
+
+### Random teams (players sign up alone, teams are drawn)
+For the office tournament where nobody wants to pick sides. Choose **Random teams** on `/t/new`:
+- **Everyone signs up on their own**, with just their name, from the same kind of shared link, QR code and Slack message. The TV shows the list filling up, and a meter in pairs shows the teams forming.
+- **Or the scorekeeper lists the names**, typed one by one or pasted straight from Slack or a spreadsheet (one per line, or comma-separated). Repeats are caught as you type. Both work together: list the people you know, let the rest sign up.
+- **No link needed?** Untick *Others sign up with a link* and the draw happens right on the create page: shuffle until you're happy, then *Create & start playing*.
+- **The draw is a moment.** When enough people are in (or whenever the scorekeeper decides), *Draw teams* opens a preview of the drawn teams, named after their players ("Alex & Signe"). *Shuffle* sends every name flying to its new team, as often as you like. *Lock in & start* creates the teams, draws the fixtures and closes sign-ups in one write.
+- **Odd numbers work:** the odd one out plays solo, and it's random who.
+- **Fair and safe:** the shuffle is Fisher–Yates on the browser's crypto randomness. The server only accepts a draw that splits exactly the list the scorekeeper looked at (version-checked), so someone signing up mid-draw can't be left out. If someone does sign up while the preview is open, it redraws with them included and says so.
+- **Every phone knows its teammate.** A page left open on the sign-up link turns into the scoreboard, with your drawn team already picked in "Who are you?", plus a toast: "you're with Ida, as Mads & Ida".
 
 ### Scorekeeper
 - **Oversight, not typing:** a feed of recent edits (what changed, from what, why, by whom), each with a one-tap **Revert** on the latest change to a match.
@@ -185,7 +197,7 @@ The tokens come from signifly.com's production CSS. Details are in [`docs/STRATE
 ## Tests
 
 ```bash
-pnpm test        # Vitest: domain rules + use-cases (92 tests)
+pnpm test        # Vitest: domain rules + use-cases (189 tests)
 pnpm test:e2e    # Playwright on desktop + phone (uses your installed Chrome)
 pnpm typecheck && pnpm lint
 ```

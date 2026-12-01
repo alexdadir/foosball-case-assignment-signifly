@@ -5,14 +5,18 @@ import type {
   ClearResultInput,
   CreateTournamentInput,
   DeleteTournamentInput,
+  DrawTeamsInput,
   RecordResultInput,
+  RegisteredPlayers,
   RegisteredTeam,
+  RegisterPlayersInput,
   RegisterTeamInput,
   RemoveTeamInput,
   RenameTeamInput,
   SessionInfo,
   SignUpSettingsInput,
   UpdateTeamEntryInput,
+  WithdrawPlayerInput,
   WithdrawTeamInput,
 } from "@/contracts";
 import type { AuditEvent, TournamentSnapshot, TournamentSummary } from "@/domain";
@@ -36,6 +40,9 @@ export interface TournamentClient {
   updateTeamEntry(slug: string, teamId: string, input: UpdateTeamEntryInput): Promise<TournamentSnapshot>;
   withdrawTeam(slug: string, teamId: string, input: WithdrawTeamInput): Promise<TournamentSnapshot>;
   updateSignUps(slug: string, input: SignUpSettingsInput): Promise<TournamentSnapshot>;
+  registerPlayers(slug: string, input: RegisterPlayersInput): Promise<RegisteredPlayers>;
+  withdrawPlayer(slug: string, playerId: string, input: WithdrawPlayerInput): Promise<TournamentSnapshot>;
+  drawTeams(slug: string, input: DrawTeamsInput): Promise<TournamentSnapshot>;
   session(slug: string): Promise<SessionInfo>;
   unlock(slug: string, pin: string): Promise<SessionInfo>;
   lock(slug: string): Promise<SessionInfo>;
@@ -97,6 +104,15 @@ export class HttpTournamentClient implements TournamentClient {
   }
   updateSignUps(slug: string, input: SignUpSettingsInput) {
     return this.request<TournamentSnapshot>("PUT", `/tournaments/${slug}/registration`, input);
+  }
+  registerPlayers(slug: string, input: RegisterPlayersInput) {
+    return this.request<RegisteredPlayers>("POST", `/tournaments/${slug}/players`, input);
+  }
+  withdrawPlayer(slug: string, playerId: string, input: WithdrawPlayerInput) {
+    return this.request<TournamentSnapshot>("DELETE", `/tournaments/${slug}/players/${playerId}`, input);
+  }
+  drawTeams(slug: string, input: DrawTeamsInput) {
+    return this.request<TournamentSnapshot>("POST", `/tournaments/${slug}/draw`, input);
   }
   session(slug: string) {
     return this.request<SessionInfo>("GET", `/tournaments/${slug}/session`);

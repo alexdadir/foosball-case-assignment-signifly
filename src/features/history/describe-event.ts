@@ -39,6 +39,12 @@ export function describeEvent(event: AuditEvent, snapshot: TournamentSnapshot): 
       return { title: "Tournament started — fixtures drawn", detail: null };
     case "opened":
       return { title: "Back to sign-ups — fixtures cleared", detail: null };
+    case "joined":
+      return { title: `Player signed up · ${event.reason ?? ""}`, detail: null };
+    case "left":
+      return { title: `Player withdrew · ${event.reason ?? ""}`, detail: null };
+    case "drawn":
+      return { title: "Teams drawn at random — tournament started", detail: event.reason };
   }
 }
 

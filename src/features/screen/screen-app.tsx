@@ -10,6 +10,7 @@ import { cn } from "@/ui/cn";
 import { LiveDot } from "@/ui/live-dot";
 import { Monogram } from "@/ui/monogram";
 import { RelativeTime, useNow } from "@/ui/relative-time";
+import { SigniflyBrand } from "../chrome/signifly-logo";
 import { Leaderboard } from "../leaderboard/leaderboard";
 import { ResultsMatrix } from "../matrix/results-matrix";
 import { ChampionBanner } from "../tournament/champion-banner";
@@ -126,7 +127,7 @@ function TopBar({
   return (
     <header className="flex shrink-0 items-end justify-between gap-8">
       <div className="min-w-0">
-        <p className="kicker mb-1">Signifly Foosball</p>
+        <SigniflyBrand variant="screen" className="mb-2" />
         <h1 className="truncate t-h3">{view.tournament.name}</h1>
       </div>
       <div className="flex shrink-0 items-center gap-8 t-large">

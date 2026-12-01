@@ -3,7 +3,6 @@ import { UnlockSchema } from "@/contracts";
 import { endAdminSession, startAdminSession } from "@/server/auth/admin-session";
 import { checkAttempt, recordFailure, resetAttempts } from "@/server/auth/rate-limit";
 import { sessionInfo } from "@/server/auth/session";
-import { claimedTeams } from "@/server/auth/team-claims";
 import { container } from "@/server/container";
 import { AppError } from "@/server/errors";
 import { clientKey, handle, json, parseBody } from "@/server/http";
@@ -36,7 +35,7 @@ export async function POST(request: Request, { params }: Context) {
     }
     resetAttempts(key);
     await startAdminSession(slug);
-    return json({ isAdmin: true, teamIds: await claimedTeams(slug) });
+    return json({ ...(await sessionInfo(slug)), isAdmin: true });
   });
 }
 
@@ -44,6 +43,6 @@ export async function DELETE(_request: Request, { params }: Context) {
   return handle(async () => {
     const { slug } = await params;
     await endAdminSession(slug);
-    return json({ isAdmin: false, teamIds: await claimedTeams(slug) });
+    return json({ ...(await sessionInfo(slug)), isAdmin: false });
   });
 }

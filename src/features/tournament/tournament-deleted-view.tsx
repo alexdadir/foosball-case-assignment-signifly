@@ -1,6 +1,7 @@
 "use client";
 
 import { ButtonLink } from "@/ui/button";
+import { SigniflyBrand } from "../chrome/signifly-logo";
 
 /**
  * Shown live on open phones and TV info-screens if the scorekeeper deletes
@@ -14,7 +15,7 @@ export function TournamentDeletedView({ variant = "default" }: { variant?: "defa
         data-theme="dark"
         className="flex h-dvh flex-col justify-between bg-bg px-[5vw] py-[6vh] text-fg"
       >
-        <p className="kicker">Signifly Foosball</p>
+        <SigniflyBrand variant="screen" />
         <div>
           <h1 className="t-h2 max-w-[18ch]">This tournament was deleted.</h1>
           <p className="mt-6 t-xl text-muted">Open another tournament from /tournaments.</p>

@@ -1,12 +1,34 @@
 import { resolveTeamName, uniqueShortName } from "./teams";
-import { TEAM_COLORS, type Registration, type Team, type TeamColor, type Tournament } from "./types";
+import { TEAM_COLORS, type Registration, type Team, type TeamColor, type Tournament, type TournamentSnapshot } from "./types";
 
 /** Eight teams still fit the results grid and a TV without scrolling. */
 export const MAX_TEAMS = 8;
 export const MIN_TEAMS = 2;
 
 /** What a tournament that opens sign-ups starts with, unless the scorekeeper says otherwise. */
-export const DEFAULT_REGISTRATION: Registration = { closesAt: null, maxTeams: MAX_TEAMS };
+export const DEFAULT_REGISTRATION: Registration = { closesAt: null, maxTeams: MAX_TEAMS, entry: "teams" };
+
+/** Players sign up for a random draw: two to a team. */
+export const PLAYERS_PER_TEAM = 2;
+/** Sixteen players still draw into the eight teams the grid fits. */
+export const MAX_PLAYERS = MAX_TEAMS * PLAYERS_PER_TEAM;
+/** Three players already make two teams: a pair and someone playing solo. */
+export const MIN_DRAW_PLAYERS = MIN_TEAMS * PLAYERS_PER_TEAM - 1;
+
+/** True while everyone signs up on their own and the teams are drawn at random. */
+export function drawsTeams(tournament: Pick<Tournament, "status" | "registration">): boolean {
+  return tournament.status === "registration" && tournament.registration?.entry === "players";
+}
+
+/** How many sign-ups fit: teams, or players for a random draw (two per team). */
+export function signUpCapacity(registration: Pick<Registration, "maxTeams" | "entry">): number {
+  return registration.entry === "players" ? registration.maxTeams * PLAYERS_PER_TEAM : registration.maxTeams;
+}
+
+/** What the spots are counted in: players waiting for the draw, or teams. */
+export function entrantCount(snapshot: Pick<TournamentSnapshot, "tournament" | "teams" | "players">): number {
+  return drawsTeams(snapshot.tournament) ? snapshot.players.length : snapshot.teams.length;
+}
 
 /**
  * - `finished`: results are locked, nobody joins any more.
@@ -21,7 +43,7 @@ export type SignUpState =
   | { open: false; reason: SignUpClosedReason };
 
 /**
- * Whether a new team can sign up on its own right now: before the start and
+ * Whether a new team (or player, for a random draw) can sign up on its own right now: before the start and
  * while the tournament is being played, until the deadline, the last spot or
  * the final score. A team that joins mid-tournament gets its fixtures woven
  * into the queue (`addLateFixtures`). Evaluated on every request instead of
@@ -30,14 +52,15 @@ export type SignUpState =
  */
 export function signUpState(
   tournament: Pick<Tournament, "status" | "registration">,
-  teamCount: number,
+  /** Teams in, or players in for a random draw: see `entrantCount`. */
+  entrants: number,
   now: Date,
 ): SignUpState {
   if (tournament.status === "finished") return { open: false, reason: "finished" };
   const settings = signUpSettings(tournament);
   if (!settings) return { open: false, reason: "closed" };
   if (isPast(settings.closesAt, now)) return { open: false, reason: "deadline" };
-  const spotsLeft = settings.maxTeams - teamCount;
+  const spotsLeft = signUpCapacity(settings) - entrants;
   if (spotsLeft <= 0) return { open: false, reason: "full" };
   return { open: true, spotsLeft, closesAt: settings.closesAt };
 }

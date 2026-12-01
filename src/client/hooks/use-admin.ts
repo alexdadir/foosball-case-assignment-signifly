@@ -32,7 +32,14 @@ export function useSession(slug: string, initial: SessionInfo) {
     onSuccess: setSession,
   });
 
-  return { isAdmin: query.data.isAdmin, teamIds: query.data.teamIds, unlock, lock };
+  return {
+    isAdmin: query.data.isAdmin,
+    teamIds: query.data.teamIds,
+    // A session cached before random draws existed has no player list.
+    playerIds: query.data.playerIds ?? [],
+    unlock,
+    lock,
+  };
 }
 
 export type Session = ReturnType<typeof useSession>;
@@ -61,6 +68,31 @@ function statusMessage(from: TournamentStatus | undefined, to: TournamentStatus)
   if (to === "finished") return "Tournament finished — results locked";
   if (to === "registration") return "Sign-ups are open again";
   return from === "registration" ? "Sign-ups closed — the fixtures are drawn" : "Tournament reopened";
+}
+
+/**
+ * Lock in a random draw: the teams are created, the fixtures drawn and the
+ * tournament starts. A conflict means the list changed under the
+ * scorekeeper; the fresh snapshot is fetched so they can draw again.
+ */
+export function useDrawTeams(slug: string) {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const [actor] = useSignedName();
+  return useMutation({
+    mutationFn: ({ teams, expectedVersion }: { teams: string[][]; expectedVersion: number }) =>
+      tournamentClient.drawTeams(slug, { teams, expectedVersion, actor: actor || undefined }),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(queryKeys.detail(slug), updated);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.history(slug) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.list });
+      toast.show({ message: `${updated.teams.length} teams drawn. Game on!` });
+    },
+    onError: (error) => {
+      toast.show({ tone: "error", message: error instanceof Error ? error.message : "Could not draw the teams." });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.detail(slug), exact: true });
+    },
+  });
 }
 
 export function useRemoveTeam(slug: string) {

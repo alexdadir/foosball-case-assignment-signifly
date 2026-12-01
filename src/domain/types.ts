@@ -11,12 +11,29 @@
  */
 export type TournamentStatus = "registration" | "active" | "finished";
 
-/** Self-service sign-ups: teams register through a shared link. */
+/**
+ * Who signs up through the link:
+ * - `teams`: each team registers itself, players and name.
+ * - `players`: everyone signs up on their own, and the scorekeeper draws
+ *   random teams of two from the list when it's time to start.
+ */
+export type SignUpEntry = "teams" | "players";
+
+/** Self-service sign-ups: teams (or single players, for a random draw) register through a shared link. */
 export type Registration = {
   /** When sign-ups close on their own (ISO). `null`: open until the scorekeeper closes them or the tournament finishes. */
   closesAt: string | null;
-  /** How many teams can join (2–8). */
+  /** How many teams can join (2–8). With `entry: "players"`, two players per team. */
   maxTeams: number;
+  entry: SignUpEntry;
+};
+
+/** Someone who signed up on their own and waits for the draw to put them on a team. */
+export type Player = {
+  id: string;
+  name: string;
+  /** Sign-up order. */
+  seed: number;
 };
 
 export type TournamentFormat = {
@@ -91,6 +108,8 @@ export type TournamentSnapshot = {
   tournament: Tournament;
   teams: Team[];
   matches: Match[];
+  /** Players waiting for the random draw. Always empty outside `entry: "players"` sign-ups. */
+  players: Player[];
 };
 
 export type AuditEventType =
@@ -106,7 +125,11 @@ export type AuditEventType =
   | "updated"
   | "withdrawn"
   | "started"
-  | "opened";
+  | "opened"
+  // Random-draw sign-ups: a player joined or left the list; the teams were drawn and play started.
+  | "joined"
+  | "left"
+  | "drawn";
 
 /** Events about one team, where `reason` holds the team's name as it read at the time. */
 export const TEAM_EVENTS: ReadonlySet<AuditEventType> = new Set([
@@ -115,6 +138,10 @@ export const TEAM_EVENTS: ReadonlySet<AuditEventType> = new Set([
   "registered",
   "updated",
   "withdrawn",
+  // Not about one team, but `reason` is likewise a label, never a quote: the player's name, or the draw's summary.
+  "joined",
+  "left",
+  "drawn",
 ]);
 
 export type AuditEvent = {
@@ -148,5 +175,7 @@ export type TournamentSummary = {
   total: number;
   leader: Pick<Team, "name" | "shortName" | "color"> | null;
   registration: Registration | null;
+  /** Players waiting for the draw (random-draw sign-ups). */
+  playerCount: number;
   updatedAt: string;
 };

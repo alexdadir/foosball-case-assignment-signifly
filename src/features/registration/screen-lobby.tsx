@@ -4,13 +4,26 @@ import { AnimatePresence, motion } from "motion/react";
 import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useState } from "react";
 import { useTournament } from "@/client/hooks/use-tournament";
-import { DEFAULT_REGISTRATION, signUpState, type Team, type TournamentSnapshot } from "@/domain";
+import {
+  DEFAULT_REGISTRATION,
+  drawnTeamCount,
+  drawsTeams,
+  entrantCount,
+  signUpCapacity,
+  signUpState,
+  type Player,
+  type Team,
+  type TournamentSnapshot,
+} from "@/domain";
 import { cn } from "@/ui/cn";
 import { LiveDot } from "@/ui/live-dot";
 import { Monogram } from "@/ui/monogram";
 import { NumberRoll } from "@/ui/number-roll";
 import { useNow } from "@/ui/relative-time";
+import { SigniflyBrand } from "../chrome/signifly-logo";
 import { useIdleCursor, useWakeLock } from "../screen/screen-hooks";
+import { Initials } from "../draw/draw-board";
+import { PlayerMeter, PlayerRoster } from "../draw/player-roster";
 import { TournamentDeletedView } from "../tournament/tournament-deleted-view";
 import { Roster } from "./roster";
 import { useJoinUrl } from "./share";
@@ -19,23 +32,27 @@ import { CapacityMeter, DeadlineText, SignUpBadge } from "./sign-up-status";
 /**
  * Screen mode while sign-ups are open: the TV in the lunch area becomes the
  * poster. A big QR code, the spots left, who's in, and a banner each time a
- * team signs up. When the fixtures are drawn it turns into the scoreboard.
+ * team (or, for random teams, a player) signs up. When the fixtures are
+ * drawn it turns into the scoreboard.
  */
 export function ScreenLobby({ initialSnapshot }: { initialSnapshot: TournamentSnapshot }) {
   const slug = initialSnapshot.tournament.slug;
   const { snapshot, connection, isDeleted } = useTournament(slug, initialSnapshot);
   const now = useNow(10_000, snapshot.tournament.registration?.closesAt);
   const url = useJoinUrl(slug);
-  const arrival = useArrival(snapshot.teams);
+  const draw = drawsTeams(snapshot.tournament);
+  const arrival = useArrival<Team | Player>(draw ? snapshot.players : snapshot.teams);
   useWakeLock();
   const idle = useIdleCursor();
 
   if (isDeleted) return <TournamentDeletedView variant="screen" />;
 
-  const { tournament, teams } = snapshot;
+  const { tournament, teams, players } = snapshot;
   const registration = tournament.registration ?? DEFAULT_REGISTRATION;
-  const state = signUpState(tournament, teams.length, new Date(now));
-  const spotsLeft = Math.max(0, registration.maxTeams - teams.length);
+  const capacity = signUpCapacity(registration);
+  const entrants = entrantCount(snapshot);
+  const state = signUpState(tournament, entrants, new Date(now));
+  const spotsLeft = Math.max(0, capacity - entrants);
   const ordered = [...teams].sort((a, b) => a.seed - b.seed);
 
   return (
@@ -49,7 +66,7 @@ export function ScreenLobby({ initialSnapshot }: { initialSnapshot: TournamentSn
     >
       <header className="flex shrink-0 items-end justify-between gap-8">
         <div className="min-w-0">
-          <p className="kicker mb-1">Signifly Foosball</p>
+          <SigniflyBrand variant="screen" className="mb-2" />
           <h1 className="truncate t-h3">{tournament.name}</h1>
         </div>
         <div className="flex shrink-0 items-center gap-8 t-large">
@@ -76,10 +93,26 @@ export function ScreenLobby({ initialSnapshot }: { initialSnapshot: TournamentSn
               </>
             ) : (
               <p className="t-h2">
-                {state.reason === "full" ? "Every spot is taken." : "The fixtures get drawn soon."}
+                {state.reason === "full"
+                  ? "Every spot is taken."
+                  : draw
+                    ? "The teams get drawn soon."
+                    : "The fixtures get drawn soon."}
               </p>
             )}
-            <CapacityMeter teams={ordered} maxTeams={registration.maxTeams} className="mt-[3vh] max-w-[28rem]" />
+            {draw ? (
+              <PlayerMeter count={players.length} capacity={capacity} className="mt-[3vh] max-w-[28rem]" />
+            ) : (
+              <CapacityMeter teams={ordered} maxTeams={registration.maxTeams} className="mt-[3vh] max-w-[28rem]" />
+            )}
+            {draw ? (
+              <p className="mt-[3vh] t-xl">
+                Random teams of two
+                <span className="text-muted">
+                  {players.length >= 3 ? ` · ${drawnTeamCount(players.length)} teams so far` : " · drawn live"}
+                </span>
+              </p>
+            ) : null}
             {registration.closesAt && state.open ? (
               <p className="mt-[3vh] t-xl text-muted">
                 Closes <DeadlineText iso={registration.closesAt} className="text-fg" /> ·{" "}
@@ -100,7 +133,7 @@ export function ScreenLobby({ initialSnapshot }: { initialSnapshot: TournamentSn
               <p className="pb-1 t-xl">
                 Scan to sign up
                 <br />
-                <span className="text-muted">takes a minute</span>
+                <span className="text-muted">{draw ? "just your name" : "takes a minute"}</span>
               </p>
             </div>
           ) : null}
@@ -108,9 +141,13 @@ export function ScreenLobby({ initialSnapshot }: { initialSnapshot: TournamentSn
 
         <section className="col-span-7 min-h-0" aria-label="Who's in">
           <p className="kicker mb-3">
-            Who&apos;s in · {teams.length} of {registration.maxTeams}
+            Who&apos;s in · {entrants} of {capacity}
           </p>
-          <Roster teams={teams} maxTeams={registration.maxTeams} variant="screen" />
+          {draw ? (
+            <PlayerRoster players={players} capacity={capacity} variant="screen" />
+          ) : (
+            <Roster teams={teams} maxTeams={registration.maxTeams} variant="screen" />
+          )}
         </section>
       </main>
 
@@ -126,13 +163,20 @@ export function ScreenLobby({ initialSnapshot }: { initialSnapshot: TournamentSn
             className="fixed inset-x-[3vw] bottom-[3vh] z-20 flex items-center justify-between gap-8 rounded-xs bg-signal-green px-[2.5rem] py-[1.75rem] text-black"
           >
             <div>
-              <p className="t-regular opacity-70">Just signed up</p>
+              <p className="t-regular opacity-70">{"members" in arrival ? "Just signed up" : "Just joined the draw"}</p>
               <p className="t-h3">{arrival.name}</p>
             </div>
-            <div className="flex items-center gap-5">
-              <span className="t-large opacity-70">{arrival.members.join(" & ")}</span>
-              <Monogram team={arrival} size="lg" />
-            </div>
+            {"members" in arrival ? (
+              <div className="flex items-center gap-5">
+                <span className="t-large opacity-70">{arrival.members.join(" & ")}</span>
+                <Monogram team={arrival} size="lg" />
+              </div>
+            ) : (
+              <div className="flex items-center gap-5">
+                <span className="t-large opacity-70">Teammate: drawn at random</span>
+                <Initials name={arrival.name} size="lg" className="border-black/30" />
+              </div>
+            )}
           </motion.div>
         ) : null}
       </AnimatePresence>
@@ -140,10 +184,10 @@ export function ScreenLobby({ initialSnapshot }: { initialSnapshot: TournamentSn
   );
 }
 
-/** The team that just signed up while the screen was watching, shown for a few seconds. */
-function useArrival(teams: Team[]) {
+/** The team (or draw player) that just signed up while the screen was watching, shown for a few seconds. */
+function useArrival<T extends { id: string }>(teams: T[]) {
   const [known, setKnown] = useState(() => new Set(teams.map((t) => t.id)));
-  const [arrival, setArrival] = useState<Team | null>(null);
+  const [arrival, setArrival] = useState<T | null>(null);
 
   const fresh = teams.filter((t) => !known.has(t.id));
   const gone = [...known].some((id) => !teams.some((t) => t.id === id));

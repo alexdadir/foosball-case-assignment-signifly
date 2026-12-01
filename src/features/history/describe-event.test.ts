@@ -18,6 +18,7 @@ const snapshot: TournamentSnapshot = {
     { id: "b", name: "Merge Conflict", shortName: "MC", color: "yellow", members: ["Ida Lund", "Alex Vang"], seed: 2 },
   ],
   matches: [],
+  players: [],
 };
 
 const baseEvent: AuditEvent = {

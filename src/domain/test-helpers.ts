@@ -53,5 +53,6 @@ export function makeSnapshot(teams: Team[], matches: Match[]): TournamentSnapsho
     },
     teams,
     matches,
+    players: [],
   };
 }

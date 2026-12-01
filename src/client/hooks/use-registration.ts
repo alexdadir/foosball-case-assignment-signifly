@@ -2,6 +2,7 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type {
+  RegisterPlayersInput,
   RegisterTeamInput,
   SessionInfo,
   SignUpSettingsInput,
@@ -30,6 +31,10 @@ export function useSignUpMutations(slug: string) {
   const setOwned = (update: (teamIds: string[]) => string[]) =>
     queryClient.setQueryData<SessionInfo>(queryKeys.session(slug), (session) =>
       session ? { ...session, teamIds: update(session.teamIds) } : session,
+    );
+  const setOwnedPlayers = (update: (playerIds: string[]) => string[]) =>
+    queryClient.setQueryData<SessionInfo>(queryKeys.session(slug), (session) =>
+      session ? { ...session, playerIds: update(session.playerIds ?? []) } : session,
     );
   const fail = (fallback: string) => (error: unknown) => {
     toast.show({ tone: "error", message: error instanceof Error ? error.message : fallback });
@@ -66,7 +71,26 @@ export function useSignUpMutations(slug: string) {
     onError: fail("Could not save the sign-up settings."),
   });
 
-  return { register, update, withdraw, settings };
+  /** Random draw: join the list (one name), or the scorekeeper adds several. */
+  const join = useMutation({
+    mutationFn: (input: RegisterPlayersInput) => tournamentClient.registerPlayers(slug, input),
+    onSuccess: ({ snapshot, playerIds }, input) => {
+      apply(snapshot);
+      if (!input.byScorekeeper) setOwnedPlayers((ids) => [...ids.filter((id) => !playerIds.includes(id)), ...playerIds]);
+    },
+  });
+
+  const leave = useMutation({
+    mutationFn: ({ playerId, actor }: { playerId: string; actor?: string }) =>
+      tournamentClient.withdrawPlayer(slug, playerId, { actor }),
+    onSuccess: (snapshot, { playerId }) => {
+      apply(snapshot);
+      setOwnedPlayers((ids) => ids.filter((id) => id !== playerId));
+    },
+    onError: fail("Could not take the name off the list."),
+  });
+
+  return { register, update, withdraw, settings, join, leave };
 }
 
 /** The form field a server validation error points at ("members.1", "name"), if any. */

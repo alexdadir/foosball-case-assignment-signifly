@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useDeleteTournament, useSession, useStatusMutation } from "@/client/hooks/use-admin";
 import { useSignUpMutations } from "@/client/hooks/use-registration";
 import { useTournament } from "@/client/hooks/use-tournament";
@@ -11,6 +11,7 @@ import {
   matchCount,
   MAX_TEAMS,
   MIN_TEAMS,
+  PLAYERS_PER_TEAM,
   signUpState,
   type Registration,
   type SignUpState,
@@ -82,46 +83,16 @@ export function RegistrationConsole({
 
   return (
     <>
-      <header className="container-site pt-4 pb-6 md:pt-9 md:pb-10">
-        <div className="mb-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 t-small text-muted">
-          <SignUpBadge state={state} className="text-fg" />
-          <span className="tabular">
-            {teams.length} of {registration.maxTeams} teams
-          </span>
-          {registration.closesAt && state.open ? (
-            <span className="max-md:hidden">
-              Closes <DeadlineText iso={registration.closesAt} />
-            </span>
-          ) : null}
-          <span className="rounded-full bg-signal-green px-2.5 py-0.5 text-black">Scorekeeper mode</span>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-          <button
-            type="button"
-            onClick={() => setSwitcherOpen(true)}
-            className="group -ml-1 flex min-w-0 items-center gap-2 rounded-xs px-1 text-left"
-            aria-label={`${tournament.name} — switch tournament`}
-          >
-            <h1 className="min-w-0 truncate t-h3">{tournament.name}</h1>
-            <ChevronDown
-              size={28}
-              className="shrink-0 text-muted transition-transform duration-300 group-hover:translate-y-0.5 group-hover:text-fg"
-            />
-          </button>
-          <div className="flex flex-wrap items-center gap-2">
-            <ButtonLink href={`/t/${slug}/screen`} variant="outline" size="sm" className="max-sm:hidden">
-              <Screen /> Screen mode
-            </ButtonLink>
-            <ButtonLink href={`/t/${slug}/join`} variant="ghost" size="sm" className="text-muted">
-              <ArrowLeft /> Sign-up page
-            </ButtonLink>
-            <Button variant="ghost" size="sm" onClick={() => session.lock.mutate()} aria-label="Lock scorekeeper mode">
-              <Lock /> Lock
-            </Button>
-          </div>
-        </div>
-        <CapacityMeter teams={[...teams].sort((a, b) => a.seed - b.seed)} maxTeams={registration.maxTeams} className="mt-5" />
-      </header>
+      <ConsoleHeader
+        slug={slug}
+        name={tournament.name}
+        state={state}
+        count={`${teams.length} of ${registration.maxTeams} teams`}
+        closesAt={registration.closesAt}
+        onSwitch={() => setSwitcherOpen(true)}
+        onLock={() => session.lock.mutate()}
+        meter={<CapacityMeter teams={[...teams].sort((a, b) => a.seed - b.seed)} maxTeams={registration.maxTeams} />}
+      />
 
       <div className="container-site pb-28">
         <div className="grid-site items-start gap-y-16">
@@ -196,27 +167,12 @@ export function RegistrationConsole({
             <SettingsPanel
               key={`${registration.closesAt}-${registration.maxTeams}`}
               registration={registration}
-              teamCount={teams.length}
+              entrants={teams.length}
               state={state}
               pending={settings.isPending}
               onSave={(next) => settings.mutate(next)}
             />
-            <section className="hairline pt-6" aria-labelledby="delete-tournament-title">
-              <h2 id="delete-tournament-title" className="kicker mb-3">
-                Delete tournament
-              </h2>
-              <p className="t-small text-muted">
-                No longer needed? Permanently delete this tournament and all sign-ups.
-              </p>
-              <Button
-                variant="outline"
-                size="sm"
-                className="mt-4 text-red"
-                onClick={() => setSheet({ kind: "delete" })}
-              >
-                <Trash /> Delete tournament
-              </Button>
-            </section>
+            <DeleteSection onDelete={() => setSheet({ kind: "delete" })} />
           </aside>
         </div>
       </div>
@@ -311,6 +267,83 @@ export function RegistrationConsole({
   );
 }
 
+/** The scorekeeper console's top: where sign-ups stand, the tournament switcher, and the way out. */
+export function ConsoleHeader({
+  slug,
+  name,
+  state,
+  count,
+  closesAt,
+  meter,
+  onSwitch,
+  onLock,
+}: {
+  slug: string;
+  name: string;
+  state: SignUpState;
+  /** "5 of 8 teams", "7 of 16 players". */
+  count: string;
+  closesAt: string | null;
+  meter: ReactNode;
+  onSwitch: () => void;
+  onLock: () => void;
+}) {
+  return (
+    <header className="container-site pt-4 pb-6 md:pt-9 md:pb-10">
+      <div className="mb-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 t-small text-muted">
+        <SignUpBadge state={state} className="text-fg" />
+        <span className="tabular">{count}</span>
+        {closesAt && state.open ? (
+          <span className="max-md:hidden">
+            Closes <DeadlineText iso={closesAt} />
+          </span>
+        ) : null}
+        <span className="rounded-full bg-signal-green px-2.5 py-0.5 text-black">Scorekeeper mode</span>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <button
+          type="button"
+          onClick={onSwitch}
+          className="group -ml-1 flex min-w-0 items-center gap-2 rounded-xs px-1 text-left"
+          aria-label={`${name} — switch tournament`}
+        >
+          <h1 className="min-w-0 truncate t-h3">{name}</h1>
+          <ChevronDown
+            size={28}
+            className="shrink-0 text-muted transition-transform duration-300 group-hover:translate-y-0.5 group-hover:text-fg"
+          />
+        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <ButtonLink href={`/t/${slug}/screen`} variant="outline" size="sm" className="max-sm:hidden">
+            <Screen /> Screen mode
+          </ButtonLink>
+          <ButtonLink href={`/t/${slug}/join`} variant="ghost" size="sm" className="text-muted">
+            <ArrowLeft /> Sign-up page
+          </ButtonLink>
+          <Button variant="ghost" size="sm" onClick={onLock} aria-label="Lock scorekeeper mode">
+            <Lock /> Lock
+          </Button>
+        </div>
+      </div>
+      <div className="mt-5">{meter}</div>
+    </header>
+  );
+}
+
+export function DeleteSection({ onDelete }: { onDelete: () => void }) {
+  return (
+    <section className="hairline pt-6" aria-labelledby="delete-tournament-title">
+      <h2 id="delete-tournament-title" className="kicker mb-3">
+        Delete tournament
+      </h2>
+      <p className="t-small text-muted">No longer needed? Permanently delete this tournament and all sign-ups.</p>
+      <Button variant="outline" size="sm" className="mt-4 text-red" onClick={onDelete}>
+        <Trash /> Delete tournament
+      </Button>
+    </section>
+  );
+}
+
 function StartPanel({ snapshot, onStart }: { snapshot: TournamentSnapshot; onStart: () => void }) {
   const { teams, tournament } = snapshot;
   const ready = teams.length >= MIN_TEAMS;
@@ -336,22 +369,28 @@ function StartPanel({ snapshot, onStart }: { snapshot: TournamentSnapshot; onSta
 /**
  * Deadline and spots, edited as a draft and saved together, so a stray tap
  * never changes what players see. "Close now" and "Reopen" are one tap.
+ * For a random draw the spots are counted in players, two at a time.
  */
-function SettingsPanel({
+export function SettingsPanel({
   registration,
-  teamCount,
+  entrants,
   state,
   pending,
   onSave,
 }: {
   registration: Registration;
-  teamCount: number;
+  /** Teams in, or players on the list for a random draw. */
+  entrants: number;
   state: SignUpState;
   pending: boolean;
   onSave: (registration: Registration) => void;
 }) {
   const [closesAt, setClosesAt] = useState(registration.closesAt);
   const [maxTeams, setMaxTeams] = useState(registration.maxTeams);
+  const players = registration.entry === "players";
+  const per = players ? PLAYERS_PER_TEAM : 1;
+  const minTeams = Math.max(MIN_TEAMS, Math.ceil(entrants / per));
+  const unit = players ? "players" : "teams";
   const now = useNow(30_000);
   const dirty = closesAt !== registration.closesAt || maxTeams !== registration.maxTeams;
   const deadlinePast = closesAt !== null && closesAt !== registration.closesAt && isPast(closesAt, new Date(now));
@@ -372,9 +411,20 @@ function SettingsPanel({
         <fieldset>
           <legend className="mb-3 t-medium">Spots</legend>
           <div className="flex items-center justify-between gap-4">
-            <SpotsStepper value={maxTeams} min={Math.max(MIN_TEAMS, teamCount)} max={MAX_TEAMS} onChange={setMaxTeams} />
+            <SpotsStepper
+              value={maxTeams * per}
+              min={minTeams * per}
+              max={MAX_TEAMS * per}
+              step={per}
+              unit={unit}
+              onChange={(value) => setMaxTeams(value / per)}
+            />
             <p className="t-small text-muted">
-              {teamCount > MIN_TEAMS && maxTeams === teamCount ? `${teamCount} teams are in` : `Up to ${MAX_TEAMS}`}
+              {maxTeams === minTeams && minTeams > MIN_TEAMS
+                ? `${entrants} ${unit} are in`
+                : players
+                  ? `${maxTeams} teams of two · up to ${MAX_TEAMS * per}`
+                  : `Up to ${MAX_TEAMS}`}
             </p>
           </div>
         </fieldset>
@@ -383,7 +433,7 @@ function SettingsPanel({
       {dirty ? (
         <div className="mt-8 flex gap-2 animate-blur-fade-in">
           <Button
-            onClick={() => onSave({ closesAt, maxTeams })}
+            onClick={() => onSave({ ...registration, closesAt, maxTeams })}
             disabled={pending || deadlinePast}
             className="flex-1"
           >
@@ -403,32 +453,39 @@ function SettingsPanel({
         <div className="mt-8 border-t border-fg/10 pt-5">
           {closedByDeadline ? (
             <>
-              <p className="t-small text-muted">Sign-ups closed at the deadline. Late teams can still be added above.</p>
+              <p className="t-small text-muted">
+                Sign-ups closed at the deadline. {players ? "You can still add players" : "Late teams can still be added"}{" "}
+                above.
+              </p>
               <Button
                 variant="outline"
                 size="sm"
                 className="mt-3"
                 disabled={pending}
-                onClick={() => onSave({ closesAt: null, maxTeams })}
+                onClick={() => onSave({ ...registration, closesAt: null, maxTeams })}
               >
                 Reopen sign-ups
               </Button>
             </>
           ) : state.open ? (
             <>
-              <p className="t-small text-muted">Everyone in? Stop new sign-ups. You can reopen them any time, even mid-tournament.</p>
+              <p className="t-small text-muted">
+                {players
+                  ? "Everyone in? Stop new sign-ups. You can reopen them any time before the draw."
+                  : "Everyone in? Stop new sign-ups. You can reopen them any time, even mid-tournament."}
+              </p>
               <Button
                 variant="outline"
                 size="sm"
                 className="mt-3"
                 disabled={pending}
-                onClick={() => onSave({ closesAt: new Date().toISOString(), maxTeams })}
+                onClick={() => onSave({ ...registration, closesAt: new Date().toISOString(), maxTeams })}
               >
                 Close sign-ups now
               </Button>
             </>
           ) : (
-            <p className="t-small text-muted">Every spot is taken. Add a spot to let more teams in.</p>
+            <p className="t-small text-muted">Every spot is taken. Add spots to let more {unit} in.</p>
           )}
         </div>
       )}

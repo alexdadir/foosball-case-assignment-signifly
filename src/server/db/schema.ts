@@ -13,6 +13,8 @@ export const tournaments = pgTable(
     /** Sign-ups: `registration_max_teams` is null when the tournament never offered them. */
     registrationMaxTeams: integer("registration_max_teams"),
     registrationClosesAt: timestamp("registration_closes_at", { withTimezone: true }),
+    /** Who signs up: whole "teams", or single "players" for a random draw. */
+    registrationEntry: text("registration_entry", { enum: ["teams", "players"] }).notNull().default("teams"),
     pinHash: text("pin_hash").notNull(),
     version: integer("version").notNull().default(1),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -34,6 +36,20 @@ export const teams = pgTable(
     seed: integer("seed").notNull(),
   },
   (t) => [index("teams_tournament_idx").on(t.tournamentId)],
+);
+
+/** Players waiting for a random draw. The draw turns them into teams and empties the list. */
+export const players = pgTable(
+  "players",
+  {
+    id: uuid("id").primaryKey(),
+    tournamentId: uuid("tournament_id")
+      .notNull()
+      .references(() => tournaments.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    seed: integer("seed").notNull(),
+  },
+  (t) => [index("players_tournament_idx").on(t.tournamentId)],
 );
 
 export const matches = pgTable(
@@ -83,6 +99,9 @@ export const auditEvents = pgTable(
         "withdrawn",
         "started",
         "opened",
+        "joined",
+        "left",
+        "drawn",
       ],
     }).notNull(),
     before: jsonb("before"),

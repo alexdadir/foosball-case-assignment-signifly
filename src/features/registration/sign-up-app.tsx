@@ -321,7 +321,7 @@ function Hero({ snapshot, state }: { snapshot: TournamentSnapshot; state: SignUp
   );
 }
 
-function Fact({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
+export function Fact({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
   return (
     <div className={className}>
       <dt className="kicker mb-2">{label}</dt>
@@ -330,7 +330,7 @@ function Fact({ label, children, className }: { label: string; children: ReactNo
   );
 }
 
-function PanelSection({
+export function PanelSection({
   kicker,
   title,
   aside,
@@ -467,7 +467,7 @@ function YoureIn({
   );
 }
 
-function Step({ number, title, children }: { number: number; title: ReactNode; children: ReactNode }) {
+export function Step({ number, title, children }: { number: number; title: ReactNode; children: ReactNode }) {
   return (
     <li className="hairline hairline-soft grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3 py-5" style={{ ["--i" as string]: number }}>
       <span className="t-small text-muted tabular">0{number}</span>

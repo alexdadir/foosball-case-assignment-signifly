@@ -16,13 +16,14 @@ import {
 /** Every view is derived from the one snapshot with the same pure domain functions. */
 export function useTournamentView(snapshot: TournamentSnapshot) {
   return useMemo(() => {
-    const { tournament, teams, matches } = snapshot;
+    const { tournament, teams, matches, players } = snapshot;
     const standings = computeStandings(teams, matches, tournament.format);
     const next = tournament.status === "active" ? nextMatch(matches) : null;
     return {
       tournament,
       teams,
       matches,
+      players,
       teamsById: teamById(teams),
       standings,
       movement: rankMovement(teams, matches, tournament.format),

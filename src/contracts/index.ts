@@ -27,16 +27,22 @@
  *   Starting the tournament is ChangeStatus to "active" (draws the fixtures);
  *   ChangeStatus back to "registration" reopens sign-ups until the first score.
  *
+ * Random teams (sign-ups with `entry: "players"`): everyone signs up on their own,
+ * then the scorekeeper draws the teams, which also starts the tournament:
+ *   POST   /api/tournaments/:slug/players               RegisterPlayers → RegisteredPlayers   (anyone while open: one name; scorekeeper: several)
+ *   DELETE /api/tournaments/:slug/players/:id           WithdrawPlayer  → TournamentSnapshot  (the player's own browser, or scorekeeper)
+ *   POST   /api/tournaments/:slug/draw                  DrawTeams       → TournamentSnapshot  (scorekeeper)
+ *
  * Realtime: a "tournament.changed" event `{ slug, version }` on channel
  * `tournament:<slug>`. It carries no data — clients refetch the snapshot — so
  * a spoofed event can never change a score.
  */
 import { z } from "zod";
-import { MAX_TEAMS, MIN_TEAMS } from "@/domain/registration";
+import { MAX_PLAYERS, MAX_TEAMS, MIN_TEAMS, PLAYERS_PER_TEAM } from "@/domain/registration";
 import { resolveTeamNames } from "@/domain/teams";
 import { TEAM_COLORS, type TournamentSnapshot } from "@/domain/types";
 
-export { MAX_TEAMS, MIN_TEAMS };
+export { MAX_PLAYERS, MAX_TEAMS, MIN_TEAMS };
 
 const tournamentName = z.string().trim().min(1, "Required").max(60, "Keep it under 60 characters");
 const actor = z.string().trim().max(40).optional();
@@ -160,8 +166,53 @@ export type WithdrawTeamInput = z.infer<typeof WithdrawTeamSchema>;
 export const SignUpSettingsSchema = z.object({
   closesAt: z.iso.datetime({ offset: true }).nullable(),
   maxTeams: z.number().int().min(MIN_TEAMS).max(MAX_TEAMS),
+  /**
+   * Who signs up: whole teams, or single players for a random draw. Chosen
+   * when the tournament is created; leave out when changing the settings.
+   */
+  entry: z.enum(["teams", "players"]).optional(),
 });
 export type SignUpSettingsInput = z.infer<typeof SignUpSettingsSchema>;
+
+function noDuplicateNames(names: string[], ctx: z.RefinementCtx, path: (index: number) => PropertyKey[]) {
+  const seen = names.map((n) => n.trim().replace(/\s+/g, " ").toLowerCase());
+  seen.forEach((n, i) => {
+    if (seen.indexOf(n) !== i) ctx.addIssue({ code: "custom", path: path(i), message: "That name is on the list twice" });
+  });
+}
+
+/**
+ * Join the list for a random draw. A player signs themselves up (one name);
+ * the scorekeeper can add several at once, e.g. pasted from Slack.
+ */
+export const RegisterPlayersSchema = z
+  .object({
+    names: z.array(playerName).min(1, "Add a name").max(MAX_PLAYERS),
+    /** Added from the scorekeeper console: allowed after the deadline, logged as the scorekeeper. */
+    byScorekeeper: z.boolean().optional(),
+  })
+  .superRefine((value, ctx) => noDuplicateNames(value.names, ctx, (i) => ["names", i]));
+export type RegisterPlayersInput = z.infer<typeof RegisterPlayersSchema>;
+
+export const WithdrawPlayerSchema = z.object({ actor });
+export type WithdrawPlayerInput = z.infer<typeof WithdrawPlayerSchema>;
+
+/**
+ * Lock in a draw and start the tournament (scorekeeper only). The shuffle
+ * happens on the scorekeeper's screen, so reshuffling is instant and the
+ * reveal can be shown; the server checks it's a fair split of exactly the
+ * players the scorekeeper saw (`expectedVersion`) before turning it into teams.
+ */
+export const DrawTeamsSchema = z.object({
+  expectedVersion: z.number().int().min(1),
+  /** Player ids, one array per team: pairs, plus one solo player when the count is odd. */
+  teams: z
+    .array(z.array(z.string().min(1)).min(1).max(PLAYERS_PER_TEAM))
+    .min(MIN_TEAMS)
+    .max(MAX_TEAMS),
+  actor,
+});
+export type DrawTeamsInput = z.infer<typeof DrawTeamsSchema>;
 
 export const CreateTournamentSchema = z
   .object({
@@ -176,12 +227,39 @@ export const CreateTournamentSchema = z
     /** Open sign-ups: teams register themselves through a shared link. Leave out to enter every team now. */
     registration: SignUpSettingsSchema.nullish(),
     /**
+     * Random teams (`registration.entry: "players"`): the players the
+     * scorekeeper already knows, on the list for the draw. Everyone else
+     * signs up with the link.
+     */
+    players: z.array(playerName).max(MAX_PLAYERS).optional(),
+    /**
      * Draw the fixtures and start playing right away. Defaults to yes without
      * sign-ups, no with them; with both, others join while it's played.
      */
     startNow: z.boolean().optional(),
   })
   .superRefine((value, ctx) => {
+    const listed = value.players ?? [];
+    if (value.registration?.entry === "players") {
+      if (value.startNow) {
+        ctx.addIssue({ code: "custom", path: ["startNow"], message: "Draw the teams before the tournament starts" });
+      }
+      if (value.teams.length) {
+        ctx.addIssue({ code: "custom", path: ["teams"], message: "With random teams, add players instead" });
+      }
+      if (listed.length > value.registration.maxTeams * PLAYERS_PER_TEAM) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["registration", "maxTeams"],
+          message: `You've already added ${listed.length} players`,
+        });
+      }
+      noDuplicateNames(listed, ctx, (i) => ["players", i]);
+      return;
+    }
+    if (listed.length) {
+      ctx.addIssue({ code: "custom", path: ["players"], message: "Players are only listed for a random draw" });
+    }
     const startNow = value.startNow ?? !value.registration;
     if (startNow && value.teams.length < MIN_TEAMS) {
       ctx.addIssue({
@@ -219,10 +297,11 @@ export const CreateTournamentSchema = z
   });
 export type CreateTournamentInput = z.infer<typeof CreateTournamentSchema>;
 
-/** What this browser may do in one tournament: scorekeeper (PIN) and/or the teams it signed up. */
-export type SessionInfo = { isAdmin: boolean; teamIds: string[] };
+/** What this browser may do in one tournament: scorekeeper (PIN) and/or the teams (or draw players) it signed up. */
+export type SessionInfo = { isAdmin: boolean; teamIds: string[]; playerIds: string[] };
 
 export type RegisteredTeam = { snapshot: TournamentSnapshot; teamId: string };
+export type RegisteredPlayers = { snapshot: TournamentSnapshot; playerIds: string[] };
 
 export type ApiErrorCode =
   | "validation"

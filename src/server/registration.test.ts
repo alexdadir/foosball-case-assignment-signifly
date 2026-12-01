@@ -204,7 +204,7 @@ describe("changing and withdrawing an entry", () => {
     await service.registerTeam(tournament.slug, freja, ctx);
     await expectCode(service.updateSignUps(tournament.slug, { closesAt: null, maxTeams: 1 }), "validation");
     const updated = await service.updateSignUps(tournament.slug, { closesAt: null, maxTeams: 2 });
-    expect(updated.tournament.registration).toEqual({ closesAt: null, maxTeams: 2 });
+    expect(updated.tournament.registration).toEqual({ closesAt: null, maxTeams: 2, entry: "teams" });
   });
 });
 

@@ -26,8 +26,12 @@ export function TournamentRow({
   const live = summary.status === "active";
   const signUps = summary.status === "registration";
   const maxTeams = summary.registration?.maxTeams ?? summary.teamCount;
+  // Random teams count single players until the draw, two per team.
+  const draw = signUps && summary.registration?.entry === "players";
+  const signedUp = draw ? summary.playerCount : summary.teamCount;
+  const spots = draw ? maxTeams * 2 : maxTeams;
   const pct = signUps
-    ? Math.round((summary.teamCount / Math.max(1, maxTeams)) * 100)
+    ? Math.round((signedUp / Math.max(1, spots)) * 100)
     : summary.total
       ? Math.round((summary.played / summary.total) * 100)
       : 0;
@@ -66,7 +70,7 @@ export function TournamentRow({
         <div className={cn(compact ? "row-span-1 text-right" : "col-span-6 mt-1 md:col-span-2 md:mt-0")}>
           <p className="t-small text-muted">
             {signUps
-              ? `${summary.teamCount} of ${maxTeams} teams signed up`
+              ? `${signedUp} of ${spots} ${draw ? "players" : "teams"} signed up`
               : `${summary.played}/${summary.total} played · ${summary.teamCount} teams`}
           </p>
           {!compact ? (

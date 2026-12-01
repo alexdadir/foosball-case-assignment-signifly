@@ -1,7 +1,7 @@
 "use client";
 
 import { QRCodeSVG } from "qrcode.react";
-import type { SignUpState } from "@/domain";
+import type { SignUpEntry, SignUpState } from "@/domain";
 import { Button } from "@/ui/button";
 import { Check, Copy, Share } from "@/ui/icons";
 import { useIsClient } from "@/ui/use-is-client";
@@ -19,19 +19,25 @@ export function InvitePanel({
   closesAt,
   spotsLeft,
   state,
+  entry = "teams",
 }: {
   slug: string;
   name: string;
   closesAt: string | null;
   spotsLeft: number;
   state: SignUpState;
+  /** Random teams: everyone signs up on their own. */
+  entry?: SignUpEntry;
 }) {
+  const draw = entry === "players";
   const url = useJoinUrl(slug);
   const isClient = useIsClient();
   const canShare = useCanNativeShare();
   const { copied, copy } = useCopy<"link" | "message">();
   const message = [
-    `⚽ ${name} is on! Sign up your team, it takes a minute: ${url}`,
+    draw
+      ? `⚽ ${name} is on! Sign up on your own, teams of two are drawn at random. Takes ten seconds: ${url}`
+      : `⚽ ${name} is on! Sign up your team, it takes a minute: ${url}`,
     [closesAt && isClient ? `Sign-ups close ${formatDeadline(closesAt)}` : null, `${spotsLeft} ${spotsLeft === 1 ? "spot" : "spots"} left.`]
       .filter(Boolean)
       .join(". "),
@@ -44,8 +50,12 @@ export function InvitePanel({
         <div className="min-w-0 flex-1">
           <h2 id="invite-title" className="max-w-[28ch] t-xl">
             {state.open
-              ? "Share the link. Teams sign themselves up and appear below as they do."
-              : "Sign-ups are closed for now. The link shows who's in until you start."}
+              ? draw
+                ? "Share the link. Everyone signs up on their own and appears below as they do."
+                : "Share the link. Teams sign themselves up and appear below as they do."
+              : draw
+                ? "Sign-ups are closed for now. The link shows who's in until you draw the teams."
+                : "Sign-ups are closed for now. The link shows who's in until you start."}
           </h2>
 
           <div className="mt-6 flex items-center gap-2 rounded-full bg-surface py-1.5 pr-1.5 pl-5">
@@ -67,7 +77,13 @@ export function InvitePanel({
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => nativeShare({ title: name, text: `Sign up your team for ${name}`, url })}
+                onClick={() =>
+                  nativeShare({
+                    title: name,
+                    text: draw ? `Sign up for ${name}: teams are drawn at random` : `Sign up your team for ${name}`,
+                    url,
+                  })
+                }
               >
                 <Share /> Share…
               </Button>

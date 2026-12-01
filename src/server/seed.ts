@@ -14,7 +14,13 @@ import type { NewTournament } from "./repositories/tournament-repository";
 
 /** Demo PIN for every seeded tournament (documented in the README). */
 export const DEMO_PIN = "1234";
-export const DEMO_SLUGS = ["autumn-cup-2026", "friday-bar-showdown", "summer-slam-2026", "winter-cup-2026"];
+export const DEMO_SLUGS = [
+  "autumn-cup-2026",
+  "friday-bar-showdown",
+  "summer-slam-2026",
+  "winter-cup-2026",
+  "lunch-shuffle",
+];
 
 /** `name: ""` means the team never picked one, so it goes by its players' names. */
 type SeedTeam = { name: string; members: string[]; strength: number };
@@ -224,13 +230,62 @@ function buildSignUps(now: Date): NewTournament {
       name: "Winter Cup 2026",
       status: "registration",
       format: { targetScore: 10, legs: 1, pointsForWin: 3 },
-      registration: { closesAt: closesAt.toISOString(), maxTeams: 8 },
+      registration: { closesAt: closesAt.toISOString(), maxTeams: 8, entry: "teams" },
       createdAt: new Date(now.getTime() - 28 * hour).toISOString(),
       version: 1 + audit.length,
     },
     pinHash: hashPin(DEMO_PIN),
     teams,
     matches: [],
+    audit,
+  };
+}
+
+/** On the list for the Lunch Shuffle so far, in sign-up order. */
+const SHUFFLE_PLAYERS: Array<{ name: string; device: string }> = [
+  { name: "Laura Kjeldsen", device: "Mac · Chrome" },
+  { name: "Benjamin Holt", device: "iPhone · Safari" },
+  { name: "Silje Damgaard", device: "Android phone · Chrome" },
+  { name: "Tobias Wendt", device: "iPhone · Safari" },
+  { name: "Ingrid Saxe", device: "Mac · Safari" },
+  { name: "Victor Lundgaard", device: "iPhone · Safari" },
+  { name: "Esther Moll", device: "Mac · Chrome" },
+];
+
+/** Random teams: seven players signed up on their own, waiting for the scorekeeper to draw the teams. */
+function buildDraw(now: Date): NewTournament {
+  const tournamentId = randomUUID();
+  const minute = 60 * 1000;
+  const players = SHUFFLE_PLAYERS.map((p, i) => ({ id: randomUUID(), name: p.name, seed: i + 1 }));
+  const audit: AuditEvent[] = SHUFFLE_PLAYERS.map((p, i) => ({
+    id: randomUUID(),
+    tournamentId,
+    matchId: null,
+    type: "joined",
+    before: null,
+    after: null,
+    reason: p.name,
+    actor: p.name,
+    device: p.device,
+    at: new Date(now.getTime() - (95 - i * 12) * minute).toISOString(),
+  }));
+  const closesAt = new Date(now.getTime() + 26 * 60 * minute);
+  closesAt.setMinutes(0, 0, 0);
+  return {
+    tournament: {
+      id: tournamentId,
+      slug: "lunch-shuffle",
+      name: "Lunch Shuffle",
+      status: "registration",
+      format: { targetScore: 5, legs: 1, pointsForWin: 3 },
+      registration: { closesAt: closesAt.toISOString(), maxTeams: 4, entry: "players" },
+      createdAt: new Date(now.getTime() - 2 * 60 * minute).toISOString(),
+      version: 1 + audit.length,
+    },
+    pinHash: hashPin(DEMO_PIN),
+    teams: [],
+    matches: [],
+    players,
     audit,
   };
 }
@@ -270,5 +325,6 @@ export function buildSeed(now = new Date()): NewTournament[] {
       rngSeed: 42,
     }),
     buildSignUps(now),
+    buildDraw(now),
   ];
 }

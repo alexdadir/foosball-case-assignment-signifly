@@ -2,12 +2,12 @@ import "server-only";
 import type { SessionInfo } from "@/contracts";
 import { AppError } from "../errors";
 import { isAdmin } from "./admin-session";
-import { claimedTeams, ownsTeam } from "./team-claims";
+import { claimedPlayers, claimedTeams, ownsPlayer, ownsTeam } from "./team-claims";
 
 /** Everything this browser may do in one tournament, for first paint and the session endpoint. */
 export async function sessionInfo(slug: string): Promise<SessionInfo> {
-  const [admin, teamIds] = await Promise.all([isAdmin(slug), claimedTeams(slug)]);
-  return { isAdmin: admin, teamIds };
+  const [admin, teamIds, playerIds] = await Promise.all([isAdmin(slug), claimedTeams(slug), claimedPlayers(slug)]);
+  return { isAdmin: admin, teamIds, playerIds };
 }
 
 export const SCOREKEEPER = "Scorekeeper";
@@ -25,4 +25,11 @@ export async function authorizeTeamChange(slug: string, teamId: string, actor: s
     "unauthorized",
     "Only the person who signed this team up, or the scorekeeper, can change it.",
   );
+}
+
+/** Like `authorizeTeamChange`, for a player on the list for a random draw. */
+export async function authorizePlayerChange(slug: string, playerId: string, actor: string | undefined) {
+  if (await ownsPlayer(slug, playerId)) return { actor: actor?.trim() || null, owner: true };
+  if (await isAdmin(slug)) return { actor: SCOREKEEPER, owner: false };
+  throw new AppError("unauthorized", "Only the person who signed up, or the scorekeeper, can take a name off the list.");
 }
