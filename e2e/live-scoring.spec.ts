@@ -91,7 +91,7 @@ test("a score entered by a player appears on every screen", async ({ page, brows
   await expect(page.getByTestId("celebration").getByRole("heading", { name: "What a start." })).toBeVisible();
 
   // The screen updates without a reload: announcement + grid.
-  await expect(screen.getByText("Rod Rockets win")).toBeVisible({ timeout: 10_000 });
+  await expect(screen.getByText(/^Rod Rockets win against /)).toBeVisible({ timeout: 10_000 });
   await expect(screen.getByLabel(/Rod Rockets 10, .* 7 — win/).first()).toBeVisible();
 
   // Undo puts it back everywhere — and the celebration bows out with it.

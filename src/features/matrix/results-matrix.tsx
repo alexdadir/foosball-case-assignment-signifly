@@ -43,7 +43,16 @@ export function ResultsMatrix({
     : "h-11 min-w-[2.95rem] md:h-12";
 
   return (
-    <div className="no-scrollbar -mx-[var(--site-gutter)] overflow-x-auto px-[var(--site-gutter)] lg:mx-0 lg:px-0">
+    <div
+      className={cn(
+        // Relative so the absolutely positioned screen-reader labels are clipped too, not widening the page.
+        "no-scrollbar relative overflow-x-auto",
+        // Scrolls edge to edge when it doesn't fit, bleeding into the page's side padding.
+        screen
+          ? "-mx-4 px-4 sm:-mx-6 sm:px-6 xl:mx-0 xl:px-0"
+          : "-mx-[var(--site-gutter)] px-[var(--site-gutter)] lg:mx-0 lg:px-0",
+      )}
+    >
       <table
         className={cn("w-full border-collapse tabular", screen ? (compact ? "t-medium" : "t-large") : "t-regular")}
         onMouseLeave={() => setHover(null)}
@@ -95,7 +104,7 @@ export function ResultsMatrix({
                     <span
                       className={cn(
                         "block truncate",
-                        screen ? "max-w-[9.5rem]" : "max-w-[5.75rem] sm:max-w-[7.5rem] xl:max-w-[8.25rem]",
+                        screen ? "max-w-[6.5rem] sm:max-w-[9.5rem]" : "max-w-[5.75rem] sm:max-w-[7.5rem] xl:max-w-[8.25rem]",
                       )}
                       title={row.team.name}
                     >

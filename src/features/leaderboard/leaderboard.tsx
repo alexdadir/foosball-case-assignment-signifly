@@ -38,7 +38,9 @@ type Variant = "default" | "screen";
 const columns: Record<Variant, string> = {
   default:
     "grid-cols-[3.25rem_minmax(0,1fr)_1.6rem_1.6rem_2.25rem] md:grid-cols-[3.5rem_minmax(0,1fr)_1.5rem_1.5rem_1.5rem_2.25rem_2.5rem_4.25rem]",
-  screen: "grid-cols-[4.5rem_minmax(0,1fr)_2rem_2rem_2rem_2.75rem_2.75rem_5rem]",
+  // Sized by the table's own width (a container query), so a narrow screen window drops Form, then P and GD.
+  screen:
+    "grid-cols-[4.5rem_minmax(0,1fr)_2rem_2rem_2.75rem] @lg:grid-cols-[4.5rem_minmax(0,1fr)_2rem_2rem_2rem_2.75rem_2.75rem] @xl:grid-cols-[4.5rem_minmax(0,1fr)_2rem_2rem_2rem_2.75rem_2.75rem_5rem]",
 };
 
 /**
@@ -63,10 +65,11 @@ export function Leaderboard({
   const { standings, movement, progress, teamsById, next, clinched, isFinished } = view;
   const nobodyPlayed = progress.played === 0;
   const full = variant === "screen";
-  const hideOnMobile = full ? "" : "max-md:hidden";
+  const hideOnMobile = full ? "@max-lg:hidden" : "max-md:hidden";
+  const hideForm = full ? "@max-xl:hidden" : "max-md:hidden";
 
   return (
-    <div role="table" aria-label="Leaderboard" className={cn(full ? (compact ? "t-medium" : "t-large") : "t-regular md:t-medium")}>
+    <div role="table" aria-label="Leaderboard" className={cn(full ? cn("@container", compact ? "t-medium" : "t-large") : "t-regular md:t-medium")}>
       <div role="rowgroup">
         <div role="row" className={cn("grid items-end gap-x-2 pb-2.5 t-small text-muted", columns[variant])}>
           <span role="columnheader">#</span>
@@ -76,7 +79,7 @@ export function Leaderboard({
           <Abbr label="L" title="Lost" />
           <Abbr label="GD" title="Goal difference" className={hideOnMobile} />
           <Abbr label="Pts" title="Points — 3 per win" className="text-fg" />
-          <span role="columnheader" className={cn("text-right", hideOnMobile)}>
+          <span role="columnheader" className={cn("text-right", hideForm)}>
             Form
           </span>
         </div>
@@ -138,7 +141,7 @@ export function Leaderboard({
               <span role="cell" className={cn("text-right tabular text-fg", full && !compact ? "t-xl" : "t-large")}>
                 <NumberRoll value={row.points} />
               </span>
-              <span role="cell" className={cn("flex justify-end", hideOnMobile)}>
+              <span role="cell" className={cn("flex justify-end", hideForm)}>
                 <Form form={row.form} />
               </span>
             </motion.div>

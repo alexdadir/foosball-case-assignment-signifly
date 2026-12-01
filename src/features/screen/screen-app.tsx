@@ -5,7 +5,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTournament } from "@/client/hooks/use-tournament";
 import { useTournamentView, type TournamentView } from "@/client/hooks/use-tournament-view";
-import { podium, winnerId, type Match, type TournamentSnapshot } from "@/domain";
+import { podium, winnerId, type Match, type Team, type TournamentSnapshot } from "@/domain";
 import { cn } from "@/ui/cn";
 import { LiveDot } from "@/ui/live-dot";
 import { Monogram } from "@/ui/monogram";
@@ -49,7 +49,8 @@ export function ScreenApp({ initialSnapshot }: { initialSnapshot: TournamentSnap
       data-screen=""
       data-theme="dark"
       className={cn(
-        "flex h-dvh flex-col overflow-hidden bg-bg px-[3vw] pt-[2.2vh] pb-[2.5vh] text-fg",
+        // A TV fits everything on one screen; a narrower window stacks the sections and scrolls.
+        "flex min-h-dvh flex-col bg-bg px-4 pt-4 pb-5 text-fg sm:px-6 xl:h-dvh xl:overflow-hidden xl:px-[3vw] xl:pt-[2.2vh] xl:pb-[2.5vh]",
         idle && "cursor-none",
       )}
     >
@@ -59,7 +60,7 @@ export function ScreenApp({ initialSnapshot }: { initialSnapshot: TournamentSnap
         <TopBar view={view} connection={connection} updatedAt={updatedAt} />
       </div>
 
-      <div className="relative z-10 mt-[2.2vh] min-h-0 flex-1">
+      <div className="relative z-10 mt-6 min-h-0 flex-1 xl:mt-[2.2vh]">
         <AnimatePresence mode="wait">
           {finale.scene === "podium" ? (
             <motion.div
@@ -80,16 +81,16 @@ export function ScreenApp({ initialSnapshot }: { initialSnapshot: TournamentSnap
               exit={{ opacity: 0, transition: { duration: 0.6 } }}
             >
               {view.isFinished ? (
-                <div className="mb-[2.2vh] shrink-0">
+                <div className="mb-6 shrink-0 xl:mb-[2.2vh]">
                   <ChampionBanner view={view} />
                 </div>
               ) : null}
-              <main className="grid min-h-0 flex-1 grid-cols-12 gap-x-[3vw] overflow-hidden">
-                <section className="col-span-6 min-h-0" aria-label="Standings">
+              <main className="flex flex-col gap-y-10 xl:grid xl:min-h-0 xl:flex-1 xl:grid-cols-12 xl:gap-x-[3vw] xl:overflow-hidden">
+                <section className="min-h-0 xl:col-span-6" aria-label="Standings">
                   <p className="kicker mb-2.5">{view.isFinished ? "Final standings" : "Standings"}</p>
                   <Leaderboard view={view} variant="screen" compact={compact} />
                 </section>
-                <section className="col-span-6 min-h-0" aria-label="Results grid">
+                <section className="min-h-0 xl:col-span-6" aria-label="Results grid">
                   <p className="kicker mb-2.5">Results</p>
                   <ResultsMatrix view={view} variant="screen" compact={compact} />
                 </section>
@@ -125,12 +126,12 @@ function TopBar({
 }) {
   const now = useNow(10_000);
   return (
-    <header className="flex shrink-0 items-end justify-between gap-8">
-      <div className="min-w-0">
+    <header className="flex shrink-0 flex-wrap items-end justify-between gap-x-8 gap-y-3">
+      <div className="min-w-0 max-sm:w-full">
         <SigniflyBrand variant="screen" className="mb-2" />
         <h1 className="truncate t-h3">{view.tournament.name}</h1>
       </div>
-      <div className="flex shrink-0 items-center gap-8 t-large">
+      <div className="flex shrink-0 items-center gap-5 t-medium sm:gap-8 sm:t-large">
         <span className="text-muted tabular">
           {view.progress.played}/{view.progress.total} played
         </span>
@@ -169,17 +170,17 @@ function BottomBar({
   const url = usePublicUrl(view.tournament.slug, !isFinished);
 
   return (
-    <footer className="mt-[2vh] grid shrink-0 grid-cols-12 items-end gap-x-[3vw]">
-      <div className="hairline col-span-4 pt-3.5">
+    <footer className="mt-10 grid shrink-0 grid-cols-1 items-end gap-x-[3vw] gap-y-6 sm:grid-cols-2 xl:mt-[2vh] xl:grid-cols-12">
+      <div className="hairline min-w-0 pt-3.5 xl:col-span-4">
         <p className="kicker mb-1.5">{isFinished ? "Final match" : "Latest result"}</p>
         {latest?.result ? (
-          <p className="flex items-center gap-3 t-xl">
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 t-xl">
             <Monogram team={teamsById.get(latest.homeTeamId)!} size="sm" />
             <span className="tabular">
               {latest.result.homeScore}–{latest.result.awayScore}
             </span>
             <Monogram team={teamsById.get(latest.awayTeamId)!} size="sm" />
-            <span className="t-regular text-muted">
+            <span className="t-regular whitespace-nowrap text-muted">
               {latest.editCount > 0 ? "Edited · " : ""}
               <RelativeTime iso={latest.result.playedAt} />
             </span>
@@ -188,7 +189,7 @@ function BottomBar({
           <p className="t-xl text-muted">No results yet</p>
         )}
       </div>
-      <div className="hairline col-span-6 pt-3.5">
+      <div className="hairline min-w-0 pt-3.5 xl:col-span-6">
         <p className="kicker mb-1.5">
           {isFinished ? "Status" : next ? "Next up" : clinched ? "Title clinched" : "Status"}
         </p>
@@ -224,8 +225,8 @@ function BottomBar({
           <p className="t-xl">All matches played</p>
         )}
       </div>
-      <div className="col-span-2 flex items-end justify-end gap-3">
-        <p className="text-right t-small text-muted">
+      <div className="flex items-end justify-end gap-3 sm:col-span-2 xl:col-span-2">
+        <p className="text-right t-small whitespace-nowrap text-muted">
           {isFinished ? (
             <>
               Scan to view
@@ -255,6 +256,7 @@ function Announcement({ match, view }: { match: Match; view: TournamentView }) {
   const winId = winnerId(match);
   const winner = winId ? view.teamsById.get(winId) : undefined;
   if (!match.result || !home || !away || !winner) return null;
+  const loser = winner.id === home.id ? away : home;
   return (
     <motion.div
       role="status"
@@ -262,20 +264,27 @@ function Announcement({ match, view }: { match: Match; view: TournamentView }) {
       animate={{ y: 0 }}
       exit={{ y: "110%" }}
       transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-      className="fixed inset-x-[3vw] bottom-[3vh] z-20 flex items-center justify-between gap-8 rounded-xs bg-signal-green px-[2.5rem] py-[1.75rem] text-black"
+      className="fixed inset-x-4 bottom-4 z-20 flex flex-col items-start gap-3 rounded-xs bg-signal-green px-5 py-4 text-black sm:inset-x-6 sm:flex-row sm:items-center sm:justify-between sm:gap-8 sm:px-8 sm:py-6 xl:inset-x-[3vw] xl:bottom-[3vh] xl:px-[2.5rem] xl:py-[1.75rem]"
     >
-      <div>
+      <div className="min-w-0">
         {/* Just "edited" on the TV — who changed it and why lives in the history on phones. */}
         <p className="t-regular opacity-70">{match.editCount > 0 ? "Result edited" : "New result"}</p>
-        <p className="t-h3">{winner.name} win</p>
+        <p className="t-xl sm:t-h3">
+          {winner.name} win against {loser.name}
+        </p>
       </div>
-      <div className="flex items-center gap-5 t-h3 tabular">
-        <Monogram team={home} size="lg" />
+      <div className="flex shrink-0 items-center gap-4 t-xl tabular sm:gap-5 sm:t-h3">
+        <Monogram team={home} size="lg" className={onGreen(home)} />
         {match.result.homeScore}–{match.result.awayScore}
-        <Monogram team={away} size="lg" />
+        <Monogram team={away} size="lg" className={onGreen(away)} />
       </div>
     </motion.div>
   );
+}
+
+/** A green team's tile would vanish on the green banner, so it gets a border. */
+function onGreen(team: Team) {
+  return team.color === "green" ? "border-2 border-black" : undefined;
 }
 
 /** Watches for scores that change while the screen is open (keyed on the score itself). */

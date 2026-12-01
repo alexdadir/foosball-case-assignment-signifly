@@ -69,7 +69,7 @@ export function FinaleIntro({ view }: { view: TournamentView }) {
         {view.tournament.name}
       </motion.p>
       <motion.h2
-        className="mt-[2vh] text-[8.5rem] leading-[0.9] tracking-tighter"
+        className="mt-[2vh] text-[4.5rem] leading-[0.9] tracking-tighter sm:text-[6.5rem] xl:text-[8.5rem]"
         initial={{ opacity: 0, scale: 0.86, filter: "blur(12px)" }}
         animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
         transition={{ delay: 0.45, duration: 1.1, ease: EASE_OUT_EXPO }}
@@ -120,15 +120,15 @@ export function PodiumScene({ view, fireworks }: { view: TournamentView; firewor
   const [first] = champions;
 
   return (
-    <div className="grid h-full min-h-0 grid-cols-12 gap-x-[3vw]">
-      <section aria-label="Champions" className="col-span-5 flex min-h-0 flex-col justify-between py-[1vh]">
+    <div className="flex flex-col gap-y-10 xl:grid xl:h-full xl:min-h-0 xl:grid-cols-12 xl:gap-x-[3vw]">
+      <section aria-label="Champions" className="flex min-h-0 flex-col justify-between py-[1vh] xl:col-span-5">
         <div>
           <Reveal at={headlineAt - 0.4} reduce={reduce}>
             <p className="kicker t-large text-signal-green">
               {champions.length > 1 ? "Co-champions" : "Champions"} · {view.tournament.name}
             </p>
           </Reveal>
-          <h2 className="mt-[1.5vh] text-[5.25rem] leading-[0.95] tracking-tighter">
+          <h2 className="mt-[1.5vh] text-[3.25rem] leading-[0.95] tracking-tighter sm:text-[4.25rem] xl:text-[5.25rem]">
             {champions
               .map((c) => c.team.name)
               .join(" & ")
@@ -163,7 +163,7 @@ export function PodiumScene({ view, fireworks }: { view: TournamentView; firewor
 
         {/* The celebration fills the room between the name and the numbers; it fades in, no bounce. */}
         <motion.div
-          className="flex min-h-0 flex-1 items-center py-[2vh]"
+          className="flex h-[28vh] min-h-0 items-center py-[2vh] xl:h-auto xl:flex-1"
           initial={reduce ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: headlineAt + 0.8, duration: 0.9, ease: EASE_OUT_EXPO }}
@@ -171,7 +171,7 @@ export function PodiumScene({ view, fireworks }: { view: TournamentView; firewor
           <ChampionsIllustration sizes="32vh" className="h-full max-h-[32vh]" />
         </motion.div>
 
-        <dl className="grid grid-cols-3 gap-x-[1.5vw]">
+        <dl className="grid grid-cols-1 gap-x-[1.5vw] gap-y-5 sm:grid-cols-3">
           <Fact at={headlineAt + 1} reduce={reduce} label="Goals scored">
             <span className="tabular">{highlights.goals}</span>
             <span className="t-large whitespace-nowrap text-white/55">in {highlights.played}</span>
@@ -201,7 +201,7 @@ export function PodiumScene({ view, fireworks }: { view: TournamentView; firewor
         </dl>
       </section>
 
-      <section aria-label="Podium" className="col-span-7 flex min-h-0 flex-col justify-end">
+      <section aria-label="Podium" className="flex min-h-0 flex-col justify-end xl:col-span-7">
         <Podium
           steps={steps}
           size="screen"
@@ -212,7 +212,7 @@ export function PodiumScene({ view, fireworks }: { view: TournamentView; firewor
         {shownRest.length > 0 ? (
           <Reveal at={reduce ? 0 : CHAMPIONS_LAND_AT + 1.6} reduce={reduce}>
             <ol
-              className="mt-[2.2vh] flex items-center gap-x-[2vw] gap-y-2 overflow-hidden"
+              className="mt-[2.2vh] flex flex-wrap items-center gap-x-[2vw] gap-y-2 overflow-hidden xl:flex-nowrap"
               aria-label="Rest of the field"
             >
               {shownRest.map((r) => (

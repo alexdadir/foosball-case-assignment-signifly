@@ -18,10 +18,10 @@ export function ChampionBanner({ view }: { view: TournamentView }) {
   return (
     <section
       aria-label="Champions"
-      className="champion-banner flex items-center justify-between gap-6 rounded-xs border px-[2rem] py-[1.1rem] text-white"
+      className="champion-banner flex flex-col items-start gap-3 rounded-xs border px-5 py-4 text-white sm:flex-row sm:items-center sm:justify-between sm:gap-6 xl:px-[2rem] xl:py-[1.1rem]"
       data-theme="dark"
     >
-      <div className="flex min-w-0 items-center gap-5">
+      <div className="flex max-w-full min-w-0 items-center gap-4 sm:gap-5">
         <span className="shrink-0 text-signal-green">
           <Trophy size="2.4rem" strokeWidth={1.25} />
         </span>
@@ -35,7 +35,7 @@ export function ChampionBanner({ view }: { view: TournamentView }) {
           <h2 className="truncate t-h3">{names}</h2>
         </div>
       </div>
-      <div className="shrink-0 text-right">
+      <div className="shrink-0 sm:text-right">
         <p className="t-large tabular">
           {plural(first.won, "win")}, {plural(first.lost, "loss", "losses")} · {plural(first.points, "point")}
         </p>
