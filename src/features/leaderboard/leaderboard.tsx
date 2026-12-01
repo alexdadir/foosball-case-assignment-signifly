@@ -75,7 +75,7 @@ export function Leaderboard({
           <Abbr label="W" title="Won" />
           <Abbr label="L" title="Lost" />
           <Abbr label="GD" title="Goal difference" className={hideOnMobile} />
-          <Abbr label="Pts" title="Points — 3 per win" />
+          <Abbr label="Pts" title="Points — 3 per win" className="text-fg" />
           <span role="columnheader" className={cn("text-right", hideOnMobile)}>
             Form
           </span>
@@ -135,7 +135,7 @@ export function Leaderboard({
               <Num>{row.won}</Num>
               <Num>{row.lost}</Num>
               <Num className={hideOnMobile}>{row.goalDifference > 0 ? `+${row.goalDifference}` : row.goalDifference}</Num>
-              <span role="cell" className={cn("text-right tabular", full && !compact ? "t-xl" : "t-large")}>
+              <span role="cell" className={cn("text-right tabular text-fg", full && !compact ? "t-xl" : "t-large")}>
                 <NumberRoll value={row.points} />
               </span>
               <span role="cell" className={cn("flex justify-end", hideOnMobile)}>
@@ -230,9 +230,10 @@ function Form({ form }: { form: StandingRow["form"] }) {
   );
 }
 
+/** Supporting stats (P/W/L/GD) sit in the muted tone so points read as the headline number. */
 function Num({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <span role="cell" className={cn("text-right tabular", className)}>
+    <span role="cell" className={cn("text-right tabular text-muted", className)}>
       {children}
     </span>
   );
