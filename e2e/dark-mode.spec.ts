@@ -69,3 +69,37 @@ test("keeps info-screen dark even when the web app is set to light mode", async 
   await expect(page.locator("body")).toHaveCSS("background-color", "rgb(0, 0, 0)");
   await context.close();
 });
+
+test("leaving the info-screen hands the theme back to the web app", async ({ browser, isMobile }) => {
+  test.skip(isMobile, "The Screen mode link is desktop-only.");
+  const context = await browser.newContext({ colorScheme: "light" });
+  const page = await context.newPage();
+  const html = page.locator("html");
+  const body = page.locator("body");
+
+  await page.goto("/");
+  await expect(html).toHaveAttribute("data-theme", "light");
+  const appFontSize = await html.evaluate((el) => getComputedStyle(el).fontSize);
+
+  // Client-side navigation: Cache Components keeps the screen route mounted, hidden in <Activity>, after we leave.
+  await page.getByRole("link", { name: "Screen mode" }).click();
+  await expect(page).toHaveURL(/\/screen$/);
+  await expect(body).toHaveCSS("background-color", "rgb(0, 0, 0)");
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(body).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(html).toHaveCSS("font-size", appFontSize);
+
+  const toggle = page.getByRole("switch", { name: /Switch to (dark|light) mode/ });
+  await toggle.click();
+  await expect(body).toHaveCSS("background-color", "rgb(0, 0, 0)");
+  await toggle.click();
+  await expect(body).toHaveCSS("background-color", "rgb(255, 255, 255)");
+
+  // Returning to the preserved screen route puts TV mode back.
+  await page.goForward();
+  await expect(page).toHaveURL(/\/screen$/);
+  await expect(body).toHaveCSS("background-color", "rgb(0, 0, 0)");
+  await context.close();
+});

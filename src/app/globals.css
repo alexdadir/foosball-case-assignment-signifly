@@ -186,17 +186,11 @@
     }
   }
 
-  /* Info-screens are read from 3–5 m away: scale the whole system up and stay dark. */
-  :root:has([data-screen]) {
-    font-size: clamp(14px, 1.05vw, 44px);
-    --theme-bg: var(--color-black);
-    --theme-text: var(--color-white);
-    --theme-line: var(--color-dark-3);
-    --theme-muted: #979ba3;
-    --theme-surface: var(--color-dark-1);
-    --theme-surface-2: var(--color-dark-2);
-    color-scheme: dark;
-  }
+  /*
+   * Info-screen scale and always-dark palette live in features/screen/screen-mode.tsx,
+   * not a `:root:has([data-screen])` rule here: routes hidden by <Activity> stay in
+   * the DOM, so a :has() rule would leak TV mode into every page visited afterwards.
+   */
 
   [data-theme="dark"] {
     --theme-bg: var(--color-black);
