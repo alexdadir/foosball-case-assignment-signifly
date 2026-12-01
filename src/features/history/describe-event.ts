@@ -16,10 +16,15 @@ export function describeEvent(event: AuditEvent, snapshot: TournamentSnapshot): 
       return { title: `Result removed · ${fixture}`, detail: `Was ${score(event.before)}` };
     case "renamed":
       return { title: `Team renamed · ${event.reason ?? ""}`, detail: null };
+    // With a match: the automatic finish when that last fixture's score came in, or its undo.
     case "finished":
-      return { title: "Tournament finished — results locked", detail: null };
+      return match
+        ? { title: "Last match played — tournament finished, results locked", detail: fixture }
+        : { title: "Tournament finished — results locked", detail: null };
     case "reopened":
-      return { title: "Tournament reopened", detail: null };
+      return match
+        ? { title: "Final score taken back — tournament reopened", detail: fixture }
+        : { title: "Tournament reopened", detail: null };
     case "registered":
       return { title: `Team signed up · ${event.reason ?? ""}`, detail: null };
     case "updated":

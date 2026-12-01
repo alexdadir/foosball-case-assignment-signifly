@@ -48,8 +48,8 @@ export function UnlockForm({
             <Link href={`/t/${slug}`} className="hover-line text-fg">
               {name} dashboard
             </Link>
-            . The PIN is for the scorekeeper, to review every edit, revert anything that looks wrong, and finish the
-            tournament.
+            . The PIN is for the scorekeeper, to review every edit, revert anything that looks wrong, and reopen the
+            results once the last score has crowned the champions.
           </p>
         )}
         <form onSubmit={submit} className="space-y-6">

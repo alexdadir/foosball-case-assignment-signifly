@@ -47,7 +47,12 @@ export function StatusSheet({
             ) : null}
           </>
         ) : (
-          <p className="t-medium">Results become editable again. The reopening is recorded in the history.</p>
+          <>
+            <p className="t-medium">Results become editable again. The reopening is recorded in the history.</p>
+            <p className="t-regular text-muted">
+              Editing a score won&apos;t lock it again by itself — finish the tournament once you&apos;re done.
+            </p>
+          </>
         )}
         <div className="flex gap-3">
           <Button size="lg" className="flex-1" onClick={onConfirm} disabled={pending}>

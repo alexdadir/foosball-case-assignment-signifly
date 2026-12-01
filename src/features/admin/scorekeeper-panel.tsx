@@ -10,12 +10,14 @@ import { RelativeTime } from "@/ui/relative-time";
 import { describeEvent, signature } from "../history/describe-event";
 
 const EDITS = new Set<AuditEvent["type"]>(["corrected", "cleared"]);
+const RESULT_EVENTS = new Set<AuditEvent["type"]>(["recorded", "corrected", "cleared"]);
 
 /**
  * The scorekeeper's oversight console:
  * - Fresh tournament (0 played): quick launchpad to share links, open TV mode,
  *   and kick off the first match.
- * - All matches played (active): prominent prompt to finish & crown champions.
+ * - All matches played but still active (only after a reopen — the last score
+ *   finishes the tournament by itself): prompt to lock the results again.
  * - Live oversight: feed of recent score edits with one-tap revert.
  */
 export function ScorekeeperPanel({
@@ -43,7 +45,10 @@ export function ScorekeeperPanel({
   // History is newest first, so the first event per match is its latest change.
   const latestByMatch = new Map<string, string>();
   for (const event of history) {
-    if (event.matchId && !latestByMatch.has(event.matchId)) latestByMatch.set(event.matchId, event.id);
+    // Only score changes count: the automatic finish is also tied to the last match.
+    if (event.matchId && RESULT_EVENTS.has(event.type) && !latestByMatch.has(event.matchId)) {
+      latestByMatch.set(event.matchId, event.id);
+    }
   }
 
   const isBrandNew = view.progress.played === 0 && !view.isFinished;
@@ -86,7 +91,7 @@ export function ScorekeeperPanel({
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-xs bg-surface px-5 py-4">
           <div>
             <p className="kicker">All {view.progress.total} matches played</p>
-            <p className="mt-0.5 t-large">Ready to lock results and crown the champions?</p>
+            <p className="mt-0.5 t-large">Done checking? Lock the results and crown the champions again.</p>
           </div>
           <Button size="md" onClick={onFinish}>
             Finish tournament

@@ -68,6 +68,10 @@ export class MemoryTournamentRepository implements TournamentRepository {
     if (change.audit.type === "corrected" || change.audit.type === "cleared") match.editCount += 1;
     row.snapshot.tournament.version += 1;
     row.audit.push(change.audit);
+    if (change.statusChange) {
+      row.snapshot.tournament.status = change.statusChange.status;
+      row.audit.push(change.statusChange.audit);
+    }
     return structuredClone(row.snapshot);
   }
 

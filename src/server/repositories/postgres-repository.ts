@@ -101,7 +101,7 @@ export class PostgresTournamentRepository implements TournamentRepository {
     return (await this.findBySlug(tournament.slug))!;
   }
 
-  async changeResult({ slug, matchId, expectedVersion, result, audit }: ResultChange) {
+  async changeResult({ slug, matchId, expectedVersion, result, audit, statusChange }: ResultChange) {
     await this.db.transaction(async (tx) => {
       const tournamentId = await this.requireId(tx, slug);
       const isEdit = audit.type === "corrected" || audit.type === "cleared";
@@ -135,9 +135,13 @@ export class PostgresTournamentRepository implements TournamentRepository {
 
       await tx
         .update(tournaments)
-        .set({ version: sql`${tournaments.version} + 1` })
+        .set({
+          version: sql`${tournaments.version} + 1`,
+          ...(statusChange ? { status: statusChange.status } : {}),
+        })
         .where(eq(tournaments.id, tournamentId));
       await tx.insert(auditEvents).values(toAuditRow(audit));
+      if (statusChange) await tx.insert(auditEvents).values(toAuditRow(statusChange.audit));
     });
     return (await this.findBySlug(slug))!;
   }

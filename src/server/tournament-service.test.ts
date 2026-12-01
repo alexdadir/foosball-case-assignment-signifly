@@ -117,6 +117,90 @@ describe("tournament service", () => {
     );
   });
 
+  it("finishes the tournament when the last fixture's score comes in", async () => {
+    const { service, snapshot, slug } = await setup();
+    let current = snapshot;
+    for (const [i, match] of snapshot.matches.entries()) {
+      expect(current.tournament.status).toBe("active");
+      current = await service.recordResult(
+        slug,
+        match.id,
+        { homeScore: 10, awayScore: i, expectedVersion: match.version, actor: "Alex" },
+        ctx,
+      );
+    }
+    expect(current.tournament.status).toBe("finished");
+    const last = snapshot.matches.at(-1)!;
+    const [finished, recorded] = await service.history(slug);
+    expect(finished).toMatchObject({ type: "finished", matchId: last.id, actor: "Alex" });
+    expect(recorded).toMatchObject({ type: "recorded", matchId: last.id });
+  });
+
+  it("lets the final score be undone right away, which reopens the tournament", async () => {
+    let clock = new Date("2026-12-01T12:00:00Z");
+    const service = createTournamentService({
+      repo: new MemoryTournamentRepository(),
+      publisher: { publish: async () => {} },
+      now: () => clock,
+    });
+    const { matches, tournament } = await service.createTournament({
+      name: "Two",
+      pin: "4321",
+      format: { targetScore: 10, legs: 1 },
+      teams: [
+        { name: "Team A", members: ["Ann"], color: "green" },
+        { name: "Team B", members: ["Bo"], color: "pink" },
+      ],
+    });
+    const [match] = matches;
+    const slug = tournament.slug;
+    const play = () =>
+      service.recordResult(slug, match.id, { homeScore: 10, awayScore: 4, expectedVersion: 1, actor: "Ann" }, ctx);
+    const undo = () => service.clearResult(slug, match.id, { expectedVersion: 2, reason: "Undo", actor: "Ann" }, ctx);
+
+    expect((await play()).tournament.status).toBe("finished");
+    clock = new Date(clock.getTime() + 5_000);
+    const undone = await undo();
+    expect(undone.tournament.status).toBe("active");
+    expect(undone.matches[0].result).toBeNull();
+    const [reopened] = await service.history(slug);
+    expect(reopened).toMatchObject({ type: "reopened", matchId: match.id, reason: "Undo" });
+
+    // Too late: only the scorekeeper can reopen now.
+    await service.recordResult(slug, match.id, { homeScore: 10, awayScore: 4, expectedVersion: 3, actor: "Ann" }, ctx);
+    clock = new Date(clock.getTime() + 5 * 60_000);
+    await expectCode(
+      service.clearResult(slug, match.id, { expectedVersion: 4, reason: "Undo", actor: "Ann" }, ctx),
+      "locked",
+    );
+  });
+
+  it("doesn't lock again on its own when the scorekeeper reopens to correct a score", async () => {
+    const { service, snapshot, slug } = await setup();
+    let current = snapshot;
+    for (const match of snapshot.matches) {
+      current = await service.recordResult(
+        slug,
+        match.id,
+        { homeScore: 10, awayScore: 3, expectedVersion: match.version, actor: "Alex" },
+        ctx,
+      );
+    }
+    current = await service.changeStatus(
+      slug,
+      { status: "active", expectedVersion: current.tournament.version },
+      ctx,
+    );
+    const match = current.matches[0];
+    const corrected = await service.recordResult(
+      slug,
+      match.id,
+      { homeScore: 3, awayScore: 10, expectedVersion: match.version, actor: "Scorekeeper", reason: "Swapped" },
+      ctx,
+    );
+    expect(corrected.tournament.status).toBe("active");
+  });
+
   it("won't change a score without a reason", async () => {
     const { service, snapshot, slug } = await setup();
     const match = snapshot.matches[0];

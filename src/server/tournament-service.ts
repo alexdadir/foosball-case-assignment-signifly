@@ -45,6 +45,13 @@ export type RequestContext = { device: string | null };
 
 const SCOREKEEPER = "Scorekeeper";
 
+/**
+ * How long the score that finished a tournament can still be taken back by
+ * whoever entered it (the toast's Undo lasts 10 s; this leaves slack for a
+ * slow network). After that, only the scorekeeper can reopen.
+ */
+const FINAL_SCORE_UNDO_MS = 60_000;
+
 const CLOSED_MESSAGES: Record<SignUpClosedReason, string> = {
   started: "Sign-ups have closed: the tournament has started.",
   deadline: "Sign-ups have closed. The scorekeeper can still add a late team.",
@@ -87,6 +94,22 @@ export function createTournamentService({ repo, publisher, now = () => new Date(
     if (snapshot.tournament.status === "registration") {
       throw new AppError("locked", "Sign-ups are still open. Scores start once the fixtures are drawn.");
     }
+  }
+
+  /**
+   * True while the tournament's finish was the automatic one triggered by this
+   * match's score and it happened moments ago. Nothing else can change while
+   * finished, so the latest status event tells whether that's still the case.
+   */
+  async function isFreshFinalScore(snapshot: TournamentSnapshot, matchId: string) {
+    if (snapshot.tournament.status !== "finished") return false;
+    const history = await repo.history(snapshot.tournament.slug);
+    const lastStatus = history.find((e) => e.type === "finished" || e.type === "reopened");
+    return (
+      lastStatus?.type === "finished" &&
+      lastStatus.matchId === matchId &&
+      now().getTime() - Date.parse(lastStatus.at) <= FINAL_SCORE_UNDO_MS
+    );
   }
 
   function requireSignUps(snapshot: TournamentSnapshot) {
@@ -172,6 +195,9 @@ export function createTournamentService({ repo, publisher, now = () => new Date(
         playedAt: match.result?.playedAt ?? now().toISOString(),
       };
       if (sameResult(match.result, result)) return snapshot;
+      // The last unplayed fixture's score finishes the tournament: results lock
+      // and every screen crowns the champions, no scorekeeper needed.
+      const finishes = !match.result && snapshot.matches.every((m) => m.id === matchId || m.result);
 
       const updated = await repo.changeResult({
         slug,
@@ -190,6 +216,12 @@ export function createTournamentService({ repo, publisher, now = () => new Date(
           },
           ctx,
         ),
+        statusChange: finishes
+          ? {
+              status: "finished",
+              audit: audit(snapshot, { type: "finished", matchId, before: null, after: null, actor: input.actor }, ctx),
+            }
+          : undefined,
       });
       await broadcast(updated);
       return updated;
@@ -197,7 +229,9 @@ export function createTournamentService({ repo, publisher, now = () => new Date(
 
     async clearResult(slug: string, matchId: string, input: ClearResultInput, ctx: RequestContext) {
       const snapshot = await getSnapshot(slug);
-      requireActive(snapshot);
+      // Taking back the score that just finished the tournament reopens it.
+      const reopens = await isFreshFinalScore(snapshot, matchId);
+      if (!reopens) requireActive(snapshot);
       const match = requireMatch(snapshot, matchId);
       requireVersion(match.version, input.expectedVersion);
       if (!match.result) return snapshot;
@@ -212,6 +246,16 @@ export function createTournamentService({ repo, publisher, now = () => new Date(
           { type: "cleared", matchId, before: match.result, after: null, reason: input.reason, actor: input.actor },
           ctx,
         ),
+        statusChange: reopens
+          ? {
+              status: "active",
+              audit: audit(
+                snapshot,
+                { type: "reopened", matchId, before: null, after: null, reason: input.reason, actor: input.actor },
+                ctx,
+              ),
+            }
+          : undefined,
       });
       await broadcast(updated);
       return updated;

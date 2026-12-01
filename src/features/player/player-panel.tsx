@@ -104,7 +104,7 @@ export function PlayerPanel({
           <div>
             <p className="kicker mb-2">All matches played</p>
             <h2 id="action-heading" className="t-xl">
-              Every fixture is in — waiting for the scorekeeper to crown the champions.
+              Every fixture is in. The scorekeeper reopened the results for a check.
             </h2>
           </div>
         )}

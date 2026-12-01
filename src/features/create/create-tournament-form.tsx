@@ -371,8 +371,8 @@ export function CreateTournamentForm() {
           label="4–8 digits"
           hint={
             signUps
-              ? "Only the scorekeeper needs it: to manage sign-ups, start the tournament, revert edits and finish. Players never do."
-              : "Only the scorekeeper needs it, to revert edits and finish the tournament. Everyone can enter scores without it."
+              ? "Only the scorekeeper needs it: to manage sign-ups, start the tournament, revert edits and reopen results. Players never do."
+              : "Only the scorekeeper needs it, to revert edits and reopen results. Everyone can enter scores without it — the last one crowns the champions."
           }
           error={error("pin")}
           className="max-w-xs"

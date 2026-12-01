@@ -24,6 +24,11 @@ export type ResultChange = {
   expectedVersion: number;
   result: MatchResult | null;
   audit: AuditEvent;
+  /**
+   * The tournament's status moves in the same write: finished when this was
+   * the last unplayed fixture, back to active when that score is taken back.
+   */
+  statusChange?: { status: Extract<TournamentStatus, "active" | "finished">; audit: AuditEvent };
 };
 
 export type TeamRename = {

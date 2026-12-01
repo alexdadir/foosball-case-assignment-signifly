@@ -229,7 +229,7 @@ describe("starting the tournament", () => {
   });
 
   it("can go back to sign-ups until the first score, then the teams are locked", async () => {
-    const { service, slug, snapshot } = await withTeams(2);
+    const { service, slug, snapshot } = await withTeams(3);
     const started = await service.changeStatus(slug, { status: "active", expectedVersion: snapshot.tournament.version }, ctx);
     const reopened = await service.changeStatus(
       slug,
@@ -238,7 +238,7 @@ describe("starting the tournament", () => {
     );
     expect(reopened.tournament.status).toBe("registration");
     expect(reopened.matches).toEqual([]);
-    expect(reopened.teams).toHaveLength(2);
+    expect(reopened.teams).toHaveLength(3);
 
     const again = await service.changeStatus(slug, { status: "active", expectedVersion: reopened.tournament.version }, ctx);
     const match = again.matches[0];
