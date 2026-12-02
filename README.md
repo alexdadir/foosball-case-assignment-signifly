@@ -228,12 +228,3 @@ Serverless functions don't share memory, so production needs Postgres and Supaba
    - Add `DATABASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SESSION_SECRET` (generate with `openssl rand -base64 32`).
    - Deploy.
 
-
-## What I'd do next
-
-- **Real identity without passwords:** Slack sign-in, so the name on an edit is a fact instead of a claim.
-- **Tell the people affected:** a Slack DM to both teams when one of their scores is edited.
-- **All-time player stats and an Elo rating** across tournaments, since players change teams.
-- **Notifications:** a Slack post for every result and for every correction.
-- **Kiosk mode:** a PWA install for the TVs and an automatic reload after each deploy.
-- **Server-backed rate limiting** (Redis), and moving the PIN to a short-lived QR code shown on the screen in scorekeeper mode.
